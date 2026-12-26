@@ -1,0 +1,16 @@
+# Core Visualization Engines
+memory-graph>=0.3.95
+viztracer[full]>=1.1.1
+vectormation>=2.2.1
+graphviz>=0.20.3
+
+# Unified Web Studio Backend & Streaming
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+websockets>=13.0
+pydantic>=2.9.0
+orjson>=3.10.0
+
+# Code Parsing & Plain-English Formatting
+Pygments>=2.18.0
+Jinja2>=3.1.4
