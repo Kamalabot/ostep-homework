@@ -99,10 +99,17 @@ def _build_c_lab_timeline(sim_id: str, scenario: str, lines: list[str]) -> list[
                     "memory_reads": [{"target": k, "value": repr(v)} for k, v in list(item["hw"].get("shared", {}).items())[:3]],
                     "memory_writes": [{"target": f"lock:{k}", "old": "", "new": str(v)} for k, v in list(item["hw"].get("locks", {}).items())[:3]],
                     "branch_check": "",
+                    "data_flow": {
+                        "sources": [{"name": k, "origin": "heap", "type": type(v).__name__, "value": repr(v)[:36]} for k, v in list(item["hw"].get("shared", {}).items())[:4]],
+                        "operation": {"kind": "call", "label": f"THREAD {item['fn']}()", "expr": item["detail"][:72], "result": item["hw"].get("hazard") or "OK"},
+                        "targets": [{"name": f"lock:{k}", "dest": "heap", "old": "", "new": str(v)} for k, v in list(item["hw"].get("locks", {}).items())[:4]],
+                        "stack_frames": [{"name": item["fn"], "line": line_no, "is_module": False, "var_count": len(scope), "vars": [{"name": k, "value": repr(v)[:28], "changed": True} for k, v in list(scope.items())[:5]]}],
+                        "heap_refs": [{"name": k, "kind": type(v).__name__, "id": "shared", "summary": repr(v)[:32]} for k, v in list(item["hw"].get("shared", {}).items())[:3]],
+                    },
                 },
                 "watch_vars": {k: repr(v) for k, v in scope.items()},
                 "call_stack": [{"func": item["fn"], "line": line_no}],
-                "memory_graph": capture_memory_graph(scope, render_svg=(idx == len(chosen) - 1)),
+                "memory_graph": capture_memory_graph(scope, render_svg=False),
             }
         )
     return steps
@@ -179,10 +186,17 @@ def run_non_python_simulator(sim_id: str, cli_args: list[str], mode: str = "scri
                             "memory_reads": [{"target": "FID", "value": fid[:12]}, {"target": "HOST", "value": host}],
                             "memory_writes": [{"target": f"op_counts[{op}]", "old": "", "new": str(op_counts[op])}],
                             "branch_check": "",
+                            "data_flow": {
+                                "sources": [{"name": "host", "origin": "stack", "type": "str", "value": repr(host)}, {"name": "fid", "origin": "heap", "type": "str", "value": repr(fid[:12])}],
+                                "operation": {"kind": "call", "label": f"RPC {op} ({rw})", "expr": f"op_counts[{op!r}] += 1", "result": str(op_counts[op])},
+                                "targets": [{"name": f"op_counts[{op}]", "dest": "heap", "old": str(op_counts[op] - 1), "new": str(op_counts[op])}],
+                                "stack_frames": [{"name": "replay_nfs_trace", "line": idx + 1, "is_module": False, "var_count": 4, "vars": [{"name": "op", "value": repr(op), "changed": True}, {"name": "host", "value": repr(host), "changed": True}]}],
+                                "heap_refs": [{"name": "op_counts", "kind": "dict", "id": "rpc", "summary": f"dict[{len(op_counts)}]"}],
+                            },
                         },
-                        "watch_vars": {"op": op, "host": host, "fid": fid[:16]},
+                        "watch_vars": {"op": op, "host": host, "fid": fid[:16], "op_counts": repr(op_counts)},
                         "call_stack": [{"func": "replay_nfs_trace", "line": idx + 1}],
-                        "memory_graph": capture_memory_graph(scope, render_svg=(idx == limit - 1)) if idx % 3 == 0 or idx == limit - 1 else None,
+                        "memory_graph": capture_memory_graph(scope, render_svg=False),
                     }
                 )
 

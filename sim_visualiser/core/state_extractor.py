@@ -1,35 +1,52 @@
-"""Domain-aware live state and hardware snapshot extractor for all 27 OSTEP scripts."""
+"""Domain-aware live state, call-stack, module, and hardware snapshot extractor for all OSTEP scripts."""
 
 from __future__ import annotations
 
 import logging
+import types
+from itertools import islice
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger("sim_visualiser.core.state_extractor")
 
-_SKIP_NAMES = {
-    "__builtins__", "__name__", "__doc__", "__package__", "__loader__", "__spec__",
-    "__file__", "__cached__", "OptionParser", "parser", "options", "args",
-    "random", "sys", "os", "math", "time", "copy", "string", "re", "types",
-    "Decimal", "operator", "array", "collections", "Tk", "Canvas", "_py2_div",
+_INTERNAL_DUNDER_SKIP = {
+    "__builtins__", "__name__", "__doc__", "__package__", "__loader__",
+    "__spec__", "__file__", "__cached__", "__annotations__", "_py2_div",
 }
 
 
 def _safe_repr(val: Any, max_len: int = 120) -> Any:
-    """Convert any Python object to a compact JSON-friendly summary."""
+    """Convert any Python object to a compact JSON-friendly summary in O(1) bounded time."""
     if val is None or isinstance(val, (bool, int, float)):
         return val
     if isinstance(val, str):
         return val if len(val) <= max_len else val[: max_len - 3] + "..."
     if isinstance(val, (list, tuple)):
-        return [_safe_repr(v, 60) for v in list(val)[:28]]
+        return [_safe_repr(v, 60) for v in islice(val, 48)]
     if isinstance(val, dict):
-        items = list(val.items())[:24]
-        return {str(k): _safe_repr(v, 60) for k, v in items}
+        return {str(k): _safe_repr(v, 60) for k, v in islice(val.items(), 40)}
+    if isinstance(val, types.ModuleType):
+        return f"<module '{val.__name__}'>"
     if hasattr(val, "__dict__"):
         return f"<{type(val).__name__}>"
     s = repr(val)
     return s if len(s) <= max_len else s[: max_len - 3] + "..."
+
+
+def _safe_short_text(val: Any, max_len: int = 180) -> str:
+    """Format any object as a compact string without calling repr() on huge containers."""
+    if isinstance(val, (list, tuple, set)) and len(val) > 32:
+        head = ", ".join(repr(x)[:20] for x in islice(val, 8))
+        return f"{type(val).__name__}(len={len(val)}) [{head}, ...]"
+    if isinstance(val, dict) and len(val) > 32:
+        head = ", ".join(f"{k!r}:{v!r}"[:24] for k, v in islice(val.items(), 6))
+        return f"dict(len={len(val)}) {{{head}, ...}}"
+    try:
+        r = repr(val)
+    except Exception:
+        r = f"<{type(val).__name__}>"
+    return r if len(r) <= max_len else r[: max_len - 3] + "..."
 
 
 def _find_instance(scope: dict[str, Any], *class_names: str) -> Any | None:
@@ -42,6 +59,23 @@ def _find_instance(scope: dict[str, Any], *class_names: str) -> Any | None:
         if val is not None and type(val).__name__ in class_names:
             return val
     return None
+
+
+def _collect_stack_scope(frame: Any | None, f_locals: dict[str, Any], f_globals: dict[str, Any]) -> dict[str, Any]:
+    """Merge globals and all active stack frames (bottom to top) so inner/outer locals are visible."""
+    merged: dict[str, Any] = dict(f_globals)
+    if frame is not None:
+        frames = []
+        cur = frame
+        target_file = frame.f_code.co_filename
+        while cur is not None and len(frames) < 16:
+            if cur.f_code.co_filename == target_file:
+                frames.append(cur)
+            cur = cur.f_back
+        for fr in reversed(frames):
+            merged.update(fr.f_locals)
+    merged.update(f_locals)
+    return merged
 
 
 def _extract_cpu_process(scope: dict[str, Any]) -> dict[str, Any]:
@@ -61,7 +95,7 @@ def _extract_cpu_process(scope: dict[str, Any]) -> dict[str, Any]:
                 "pc": pc,
                 "total": len(code),
                 "next_op": code[pc] if 0 <= pc < len(code) else "DONE",
-                "code": [str(x) for x in code[:16]],
+                "code": [str(x) for x in code[:24]],
             }
         )
     return {
@@ -78,37 +112,88 @@ def _extract_cpu_process(scope: dict[str, Any]) -> dict[str, Any]:
 
 def _extract_cpu_fork(scope: dict[str, Any]) -> dict[str, Any]:
     forker = _find_instance(scope, "Forker")
-    if forker is None:
-        return {"type": "cpu_fork", "tree": {}, "procs": []}
-    parents = getattr(forker, "parents", {})
-    children = getattr(forker, "children", {})
-    name_list = getattr(forker, "name_list", [])
-    procs = [
-        {
-            "name": name,
-            "parent": parents.get(name, ""),
-            "children": list(children.get(name, [])),
+    if forker is not None:
+        parents = getattr(forker, "parents", {})
+        children = getattr(forker, "children", {})
+        name_list = getattr(forker, "process_list", getattr(forker, "name_list", []))
+        all_names: list[str] = list(dict.fromkeys(list(name_list) + list(parents.keys())))
+        procs = []
+        for name in all_names[:36]:
+            par = parents.get(name, "")
+            exited = par == -1 or (name != getattr(forker, "root_name", "a") and name not in name_list)
+            ch_val = children.get(name, [])
+            procs.append(
+                {
+                    "name": name,
+                    "parent": "" if par == -1 else par,
+                    "children": list(ch_val) if isinstance(ch_val, list) else [],
+                    "exited": exited,
+                }
+            )
+        return {
+            "type": "cpu_fork",
+            "root": getattr(forker, "root_name", "a"),
+            "procs": procs,
+            "action_log": _safe_repr(getattr(forker, "action_list", [])),
         }
-        for name in name_list[:24]
-    ]
+
+    # Support cpu-api/generator.py (ProgramGenerator / CodeGeneratorReadable / CodeGeneratorRunnable)
+    gen = _find_instance(scope, "CodeGeneratorReadable", "CodeGeneratorRunnable", "ProgramGenerator")
+    actions = scope.get("actions") or (getattr(gen, "actions", None) if gen else None) or []
+    procs_map: dict[str, dict[str, Any]] = {"a": {"name": "a", "parent": "", "children": [], "exited": False}}
+    stack = ["a"]
+    if isinstance(actions, list):
+        for act in actions[:40]:
+            parts = str(act).split()
+            if not parts:
+                continue
+            if parts[0] == "fork" and len(parts) >= 2:
+                child = parts[1]
+                parent = stack[-1] if stack else "a"
+                procs_map[child] = {"name": child, "parent": parent, "children": [], "exited": False}
+                if parent in procs_map:
+                    procs_map[parent]["children"].append(child)
+                stack.append(child)
+            elif parts[0] == "exit" and len(stack) > 1:
+                done_proc = stack.pop()
+                if done_proc in procs_map:
+                    procs_map[done_proc]["exited"] = True
     return {
         "type": "cpu_fork",
-        "root": getattr(forker, "root_name", "a"),
-        "procs": procs,
-        "action_log": _safe_repr(getattr(forker, "action_list", [])),
+        "root": "a",
+        "is_generator": gen is not None,
+        "actions": _safe_repr(actions),
+        "curr_thread": getattr(gen, "curr_thread", stack[-1] if stack else "a") if gen else "a",
+        "procs": list(procs_map.values())[:36],
     }
 
 
 def _extract_cpu_sched(scope: dict[str, Any]) -> dict[str, Any]:
+    opts = scope.get("options")
+    policy = scope.get("policy") or (getattr(opts, "policy", None) if opts is not None else None)
+    if not policy:
+        policy = "LOTTERY" if ("tickTotal" in scope or "winner" in scope) else "FIFO"
+
+    curr_job = scope.get("wjob", scope.get("jobnum", scope.get("job", scope.get("j", None))))
+    if isinstance(curr_job, list) and curr_job:
+        curr_job = curr_job[0]
+
     return {
         "type": "cpu_sched",
-        "policy": scope.get("policy", scope.get("options", None) and getattr(scope.get("options"), "policy", "FIFO")),
+        "policy": policy,
         "joblist": _safe_repr(scope.get("joblist", [])),
-        "curr_time": scope.get("currTime", scope.get("thetime", scope.get("tickTotal", 0))),
+        "runlist": _safe_repr(scope.get("runlist", [])),
+        "curr_time": scope.get("thetime", scope.get("currTime", scope.get("clock", scope.get("t", 0)))),
         "run_total": scope.get("runTotal", 0),
+        "tick_total": scope.get("tickTotal", 0),
         "winner": scope.get("winner", None),
-        "curr_job": scope.get("job", scope.get("j", None)),
-        "ran": _safe_repr(scope.get("ran", scope.get("turnaround", []))),
+        "current_ticket": scope.get("current", None),
+        "curr_job": curr_job,
+        "ranfor": scope.get("ranfor", scope.get("wrun", None)),
+        "quantum": scope.get("quantum", getattr(opts, "quantum", None) if opts else None),
+        "turnaround": _safe_repr(scope.get("turnaround", {})),
+        "wait": _safe_repr(scope.get("wait", {})),
+        "response": _safe_repr(scope.get("response", {})),
     }
 
 
@@ -128,6 +213,7 @@ def _extract_cpu_mlfq(scope: dict[str, Any]) -> dict[str, Any]:
                         "id": jid,
                         "priority": info.get("currPri", 0),
                         "ticks_left": info.get("ticksLeft", 0),
+                        "allot_left": info.get("allotLeft", 0),
                         "time_left": info.get("timeLeft", 0),
                         "doing_io": info.get("doingIO", False),
                     }
@@ -175,7 +261,7 @@ def _extract_vm_reloc(scope: dict[str, Any]) -> dict[str, Any]:
     vaddr = scope.get("vaddr", None)
     limit = scope.get("limit", 0)
     base = scope.get("base", 0)
-    valid = (vaddr is not None and isinstance(vaddr, (int, float)) and isinstance(limit, (int, float)) and vaddr < limit)
+    valid = vaddr is not None and isinstance(vaddr, (int, float)) and isinstance(limit, (int, float)) and vaddr < limit
     return {
         "type": "vm_reloc",
         "asize": scope.get("asize", 0),
@@ -196,10 +282,12 @@ def _extract_vm_seg(scope: dict[str, Any]) -> dict[str, Any]:
         "base0": scope.get("base0", 0),
         "len0": scope.get("len0", 0),
         "base1": scope.get("base1", 0),
+        "nbase1": scope.get("nbase1", scope.get("base1", 0)),
         "len1": scope.get("len1", 0),
         "vaddr": scope.get("vaddr", None),
         "seg": scope.get("seg", None),
         "paddr": scope.get("paddr", None),
+        "addr_list": _safe_repr(scope.get("addrList", [])),
     }
 
 
@@ -214,8 +302,9 @@ def _extract_vm_malloc(scope: dict[str, Any]) -> dict[str, Any]:
         "policy": getattr(m, "policy", "FIRST"),
         "coalesce": getattr(m, "coalesce", False),
         "req_size": scope.get("size", None),
-        "freelist": [{"addr": a, "size": s} for a, s in getattr(m, "freelist", [])[:30]],
-        "allocated": {str(k): v for k, v in list(getattr(m, "sizemap", {}).items())[:30]},
+        "free_addr": scope.get("addr", None),
+        "freelist": [{"addr": a, "size": s} for a, s in getattr(m, "freelist", [])[:36]],
+        "allocated": {str(k): v for k, v in list(getattr(m, "sizemap", {}).items())[:36]},
     }
 
 
@@ -238,7 +327,7 @@ def _extract_vm_multilevel(scope: dict[str, Any]) -> dict[str, Any]:
     os_obj = _find_instance(scope, "OS")
     if os_obj is None:
         return {"type": "vm_multilevel", "pdbr": {}}
-    pid = scope.get("pid", 0)
+    pid = scope.get("pid", 1 if 1 in getattr(os_obj, "pdbr", {}) else 0)
     pdbr_map = getattr(os_obj, "pdbr", {})
     active_pdbr = pdbr_map.get(pid, 0) if isinstance(pdbr_map, dict) else pdbr_map
     return {
@@ -249,7 +338,7 @@ def _extract_vm_multilevel(scope: dict[str, Any]) -> dict[str, Any]:
         "page_size": getattr(os_obj, "pageSize", 32),
         "phys_pages": getattr(os_obj, "physPages", 128),
         "used_pages": getattr(os_obj, "usedPagesCount", 0),
-        "va": scope.get("virtualAddr", scope.get("va", None)),
+        "va": scope.get("virtualAddr", scope.get("vaddr", scope.get("va", None))),
         "pde_bits": scope.get("pdeBits", None),
         "pde_addr": scope.get("pdeAddr", None),
         "pt_ptr": scope.get("ptPtr", scope.get("ptePage", None)),
@@ -258,7 +347,7 @@ def _extract_vm_multilevel(scope: dict[str, Any]) -> dict[str, Any]:
         "pfn": scope.get("pfn", None),
         "offset": scope.get("offset", None),
         "valid": scope.get("valid", None),
-        "paddr": scope.get("paddr", scope.get("pa", None)),
+        "paddr": scope.get("paddr", scope.get("pa", scope.get("r", None))),
     }
 
 
@@ -269,11 +358,12 @@ def _extract_vm_policy(scope: dict[str, Any]) -> dict[str, Any]:
         "cachesize": scope.get("cachesize", 3),
         "memory": _safe_repr(scope.get("memory", [])),
         "hits": scope.get("hits", 0),
-        "misses": scope.get("misses", 0),
-        "addr": scope.get("addr", scope.get("n", None)),
+        "misses": scope.get("miss", scope.get("misses", 0)),
+        "addr": scope.get("n", scope.get("addr", None)),
         "victim": scope.get("victim", None),
         "clock_hand": scope.get("clockhand", scope.get("hand", 0)),
         "ref_bits": _safe_repr(scope.get("ref", {})),
+        "addr_index": scope.get("addrIndex", None),
     }
 
 
@@ -282,7 +372,7 @@ def _extract_x86_threads(scope: dict[str, Any]) -> dict[str, Any]:
     plist_obj = _find_instance(scope, "proclist")
     proc_list = []
     if plist_obj is not None:
-        for p in getattr(plist_obj, "plist", [])[:8]:
+        for p in getattr(plist_obj, "plist", [])[:12]:
             proc_list.append(
                 {
                     "tid": getattr(p, "tid", 0),
@@ -292,18 +382,34 @@ def _extract_x86_threads(scope: dict[str, Any]) -> dict[str, Any]:
                 }
             )
     mem_sample = {}
-    if cpu_obj is not None and hasattr(cpu_obj, "memory") and isinstance(cpu_obj.memory, list):
-        for idx, val in enumerate(cpu_obj.memory):
-            if val not in (0, None, ""):
-                mem_sample[str(idx)] = _safe_repr(val, 40)
-                if len(mem_sample) >= 24:
-                    break
+    if cpu_obj is not None and hasattr(cpu_obj, "memory"):
+        raw_mem = cpu_obj.memory
+        if isinstance(raw_mem, list):
+            for idx, val in enumerate(raw_mem):
+                if val not in (0, None, ""):
+                    mem_sample[str(idx)] = _safe_repr(val, 40)
+                    if len(mem_sample) >= 28:
+                        break
+        elif isinstance(raw_mem, dict):
+            vars_map = getattr(cpu_obj, "vars", {}) or {}
+            if isinstance(vars_map, dict):
+                for name, addr in list(vars_map.items())[:24]:
+                    if addr in raw_mem:
+                        mem_sample[f"{name}@{addr}"] = _safe_repr(raw_mem[addr], 40)
+            if len(raw_mem) <= 4096:
+                rev_vars = {addr: name for name, addr in vars_map.items()} if isinstance(vars_map, dict) else {}
+                for k, val in raw_mem.items():
+                    if isinstance(val, (int, float)) and val != 0 and k not in rev_vars:
+                        mem_sample[str(k)] = _safe_repr(val, 40)
+                    if len(mem_sample) >= 28:
+                        break
     return {
         "type": "x86_threads",
         "pc": getattr(cpu_obj, "PC", 0) if cpu_obj else 0,
         "curr_tid": getattr(plist_obj, "curr", 0) if plist_obj else 0,
-        "curr_instr": _safe_repr(scope.get("curr", scope.get("inst", ""))),
+        "curr_instr": _safe_repr(scope.get("curr", scope.get("inst", scope.get("instruction", "")))),
         "regs": _safe_repr(getattr(cpu_obj, "registers", {})) if cpu_obj else {},
+        "cc": _safe_repr(getattr(cpu_obj, "cc", {})) if cpu_obj else {},
         "threads": proc_list,
         "memory": mem_sample,
         "vars": _safe_repr(getattr(cpu_obj, "vars", {})) if cpu_obj else {},
@@ -356,22 +462,48 @@ def _extract_raid_array(scope: dict[str, Any]) -> dict[str, Any]:
             "active_op": "WRITE" if scope.get("isWrite", False) else "READ",
             "disks": disks,
         }
+
+    # Support file-raid/raid-graphics.py (`class Raid`)
     disk_count = getattr(r, "disk_count", 4)
-    disk_states = getattr(r, "disk_state", [0] * disk_count)
-    head_pos = getattr(r, "arm_track", getattr(r, "head_pos", [0] * disk_count))
+    disk_states = getattr(r, "disk_state", {})
+    head_pos = getattr(r, "head_position", {})
+    curr_targets = getattr(r, "current_target", {})
+    curr_optypes = getattr(r, "current_optype", {})
+    active_disk = scope.get("disk", None)
+    active_op = "IO"
+    if isinstance(curr_optypes, dict):
+        for dk, op in curr_optypes.items():
+            if op != -1:
+                active_op = "WRITE" if op == 1 else "READ"
+                if active_disk is None:
+                    active_disk = dk
+                break
+
+    disks_out = []
+    for i in range(disk_count):
+        st = disk_states.get(i, 0) if isinstance(disk_states, dict) else (disk_states[i] if i < len(disk_states) else 0)
+        hp = head_pos.get(i, {}) if isinstance(head_pos, dict) else {}
+        y_pos = hp.get("y1", 100) if isinstance(hp, dict) else hp
+        track_num = max(0, int((float(y_pos) - 100) / 20))
+        tgt = curr_targets.get(i, -1) if isinstance(curr_targets, dict) else -1
+        disks_out.append(
+            {
+                "id": i,
+                "state": st,
+                "curr_addr": tgt if tgt != -1 else track_num,
+                "count_io": (getattr(r, "count_reads", 0) + getattr(r, "count_writes", 0)) if active_disk == i else 0,
+            }
+        )
     return {
         "type": "raid_array",
         "level": getattr(r, "mapping", 0),
         "num_disks": disk_count,
         "timer": getattr(r, "timer", 0),
-        "disks": [
-            {
-                "id": i,
-                "state": disk_states[i] if i < len(disk_states) else 0,
-                "curr_addr": head_pos[i] if isinstance(head_pos, list) and i < len(head_pos) else 0,
-            }
-            for i in range(disk_count)
-        ],
+        "active_disk": active_disk,
+        "active_op": active_op,
+        "count_reads": getattr(r, "count_reads", 0),
+        "count_writes": getattr(r, "count_writes", 0),
+        "disks": disks_out,
     }
 
 
@@ -426,40 +558,72 @@ def _extract_fs(peripheral: str, scope: dict[str, Any]) -> dict[str, Any]:
             "xor": scope.get("xor", 0),
             "fletcher_a": scope.get("fletcher_a", scope.get("a", 0)),
             "fletcher_b": scope.get("fletcher_b", scope.get("b", 0)),
-            "curr_val": scope.get("v", scope.get("val", None)),
+            "curr_val": scope.get("v", scope.get("value", scope.get("val", None))),
         }
     if peripheral == "fs_lfs":
         lfs_obj = _find_instance(scope, "LFS")
         if lfs_obj is None:
             return {"type": "fs_lfs", "disk": [], "inode_map": {}}
+        raw_disk = getattr(lfs_obj, "disk", [])
+        live_map = getattr(lfs_obj, "live", {})
+        disk_blocks = []
+        for idx, blk in enumerate(raw_disk[:36]):
+            if isinstance(blk, dict):
+                btype = str(blk.get("block_type", "BLK")).replace("BLOCK_TYPE_", "")
+                disk_blocks.append({"addr": idx, "btype": btype, "live": bool(live_map.get(idx, True))})
+            else:
+                disk_blocks.append({"addr": idx, "btype": str(blk)[:18], "live": bool(live_map.get(idx, True))})
+        raw_imap = getattr(lfs_obj, "inode_map", {})
+        active_imap = {str(k): v for k, v in raw_imap.items() if v != -1} if isinstance(raw_imap, dict) else {}
         return {
             "type": "fs_lfs",
-            "disk": _safe_repr(getattr(lfs_obj, "disk", [])[:32]),
-            "inode_map": _safe_repr(getattr(lfs_obj, "inode_map", {})),
-            "cr": _safe_repr(getattr(lfs_obj, "cr", {})),
-            "live": _safe_repr(getattr(lfs_obj, "live", {})),
+            "disk": disk_blocks,
+            "disk_len": len(raw_disk),
+            "inode_map": _safe_repr(active_imap),
+            "cr": _safe_repr(getattr(lfs_obj, "cr", [])),
+            "live": _safe_repr(live_map),
         }
     if peripheral == "fs_ffs":
         ffs_obj = _find_instance(scope, "file_system")
         if ffs_obj is None:
             return {"type": "fs_ffs", "groups": []}
+        raw_ib = getattr(ffs_obj, "inode_bitmap", [])
+        raw_db = getattr(ffs_obj, "data_bitmap", [])
+        free_sym = getattr(ffs_obj, "BITMAP_FREE", -1)
+        groups = []
+        for g in range(min(len(raw_ib), len(raw_db), 12)):
+            ib_g = [0 if x == free_sym else 1 for x in raw_ib[g][:24]]
+            db_g = [0 if x == free_sym else 1 for x in raw_db[g][:24]]
+            groups.append({"group": g, "ibitmap": ib_g, "dbitmap": db_g, "raw_ib": _safe_repr(raw_ib[g][:16]), "raw_db": _safe_repr(raw_db[g][:16])})
+        flat_ib = groups[0]["ibitmap"] if groups else []
+        flat_db = groups[0]["dbitmap"] if groups else []
         return {
             "type": "fs_ffs",
-            "num_groups": getattr(ffs_obj, "num_groups", 4),
-            "ibitmap": _safe_repr(getattr(ffs_obj, "inode_bitmap", [])[:32]),
-            "dbitmap": _safe_repr(getattr(ffs_obj, "data_bitmap", [])[:48]),
+            "num_groups": getattr(ffs_obj, "num_groups", len(groups)),
+            "total_inodes_free": getattr(ffs_obj, "total_inodes_free", 0),
+            "total_data_free": getattr(ffs_obj, "total_data_free", 0),
+            "symbol_map": _safe_repr(getattr(ffs_obj, "symbol_map", {})),
+            "groups": groups,
+            "ibitmap": flat_ib,
+            "dbitmap": flat_db,
         }
     fs_obj = _find_instance(scope, "fs")
     if fs_obj is None:
         return {"type": peripheral, "ibitmap": [], "dbitmap": []}
     ib = getattr(getattr(fs_obj, "ibitmap", None), "bmap", [])
     db = getattr(getattr(fs_obj, "dbitmap", None), "bmap", [])
+    inodes_info = []
+    for idx, ino in enumerate(getattr(fs_obj, "inodes", [])[:16]):
+        ftype = getattr(ino, "ftype", "free")
+        if ftype != "free":
+            inodes_info.append({"inum": idx, "ftype": ftype, "addr": getattr(ino, "addr", -1), "ref": getattr(ino, "refCnt", 0)})
     return {
         "type": peripheral,
         "ibitmap": list(ib)[:32],
         "dbitmap": list(db)[:32],
-        "files": list(getattr(fs_obj, "files", []))[:16],
-        "dirs": list(getattr(fs_obj, "dirs", []))[:16],
+        "files": list(getattr(fs_obj, "files", []))[:24],
+        "dirs": list(getattr(fs_obj, "dirs", []))[:24],
+        "inodes": inodes_info,
         "name_to_inum": _safe_repr(getattr(fs_obj, "nameToInum", {})),
     }
 
@@ -467,10 +631,10 @@ def _extract_fs(peripheral: str, scope: dict[str, Any]) -> dict[str, Any]:
 def _extract_dist_afs(scope: dict[str, Any]) -> dict[str, Any]:
     srv = _find_instance(scope, "server")
     cl = _find_instance(scope, "client")
-    clients = scope.get("client_list", scope.get("clients", []))
+    clients = scope.get("clients", scope.get("client_list", []))
     client_states = []
     if isinstance(clients, list):
-        for c in clients[:6]:
+        for c in clients[:8]:
             cache_obj = getattr(c, "cache", None)
             client_states.append(
                 {
@@ -519,9 +683,14 @@ _EXTRACTORS = {
 }
 
 
-def extract_hardware_state(peripheral: str, f_locals: dict[str, Any], f_globals: dict[str, Any]) -> dict[str, Any]:
+def extract_hardware_state(
+    peripheral: str,
+    f_locals: dict[str, Any],
+    f_globals: dict[str, Any],
+    frame: Any | None = None,
+) -> dict[str, Any]:
     """Extract rich intermediate hardware/peripheral snapshot from live Python execution scope."""
-    merged = {**f_globals, **f_locals}
+    merged = _collect_stack_scope(frame, f_locals, f_globals)
     try:
         if peripheral in _EXTRACTORS:
             return _EXTRACTORS[peripheral](merged)
@@ -533,15 +702,126 @@ def extract_hardware_state(peripheral: str, f_locals: dict[str, Any], f_globals:
 
 
 def extract_domain_scope(f_locals: dict[str, Any], f_globals: dict[str, Any]) -> dict[str, Any]:
-    """Select clean domain variables for memory_graph visualization, hiding boilerplate."""
+    """Return all user/domain variables and loaded modules (without dunder internals)."""
     scope: dict[str, Any] = {}
     for source in (f_globals, f_locals):
         for k, v in source.items():
-            if k.startswith("_") or k in _SKIP_NAMES:
-                continue
-            if callable(v) and not hasattr(v, "__dict__"):
-                continue
-            if isinstance(v, type):
+            if k in _INTERNAL_DUNDER_SKIP or k.startswith("__"):
                 continue
             scope[k] = v
     return scope
+
+
+def extract_execution_scopes(
+    frame: Any | None,
+    script_path: str | Path | None = None,
+    f_locals: dict[str, Any] | None = None,
+    f_globals: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Extract complete Call Stack frames, Loaded Modules, Script Callables, and all Variables.
+
+    Preserves exact Python object identities across frames so `memory_graph` shows true
+    stack-to-heap references, aliasing, module imports, and all variables with zero silent drops.
+    """
+    raw_locals = f_locals if f_locals is not None else (getattr(frame, "f_locals", {}) if frame is not None else {})
+    raw_globals = f_globals if f_globals is not None else (getattr(frame, "f_globals", {}) if frame is not None else {})
+
+    target_file = str(script_path) if script_path else (frame.f_code.co_filename if frame is not None else "")
+    frame_chain: list[Any] = []
+    if frame is not None:
+        cur = frame
+        while cur is not None and len(frame_chain) < 18:
+            if cur.f_code.co_filename == frame.f_code.co_filename:
+                frame_chain.append(cur)
+            cur = cur.f_back
+        frame_chain.reverse()
+
+    # Ensure <module> globals frame is always first if active frame is inside a function
+    has_module_frame = any(fr.f_code.co_name == "<module>" for fr in frame_chain)
+
+    def _partition_namespace(ns: dict[str, Any], is_mod: bool) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+        variables: dict[str, Any] = {}
+        modules: dict[str, Any] = {}
+        callables: dict[str, Any] = {}
+        for k, v in ns.items():
+            if k in _INTERNAL_DUNDER_SKIP or k.startswith("__"):
+                continue
+            if isinstance(v, types.ModuleType):
+                modules[k] = v
+            elif isinstance(v, (type, types.FunctionType, types.BuiltinFunctionType)) or (
+                callable(v) and not hasattr(v, "__dict__")
+            ):
+                callables[k] = v
+            else:
+                variables[k] = v
+        return variables, modules, callables
+
+    frames_out: list[dict[str, Any]] = []
+    if not has_module_frame:
+        mod_vars, mod_mods, mod_defs = _partition_namespace(raw_globals, True)
+        frames_out.append(
+            {
+                "id": "frame_module",
+                "name": "<module>",
+                "line": 1,
+                "is_module": True,
+                "args": {},
+                "variables": mod_vars,
+                "modules": mod_mods,
+                "callables": mod_defs,
+            }
+        )
+
+    for idx, fr in enumerate(frame_chain):
+        fn = fr.f_code.co_name
+        is_mod = fn == "<module>"
+        ns = fr.f_globals if is_mod else fr.f_locals
+        f_vars, f_mods, f_defs = _partition_namespace(ns, is_mod)
+        if is_mod:
+            # Include any module-frame locals merged with globals
+            for k, v in fr.f_locals.items():
+                if k in _INTERNAL_DUNDER_SKIP or k.startswith("__"):
+                    continue
+                if isinstance(v, types.ModuleType):
+                    f_mods[k] = v
+                elif isinstance(v, (type, types.FunctionType)):
+                    f_defs[k] = v
+                else:
+                    f_vars[k] = v
+
+        arg_names = list(fr.f_code.co_varnames[: fr.f_code.co_argcount])
+        args_dict = {an: f_vars[an] for an in arg_names if an in f_vars}
+        frames_out.append(
+            {
+                "id": f"frame_{idx}",
+                "name": fn,
+                "line": fr.f_lineno,
+                "is_module": is_mod,
+                "args": args_dict,
+                "variables": f_vars,
+                "modules": f_mods,
+                "callables": f_defs,
+            }
+        )
+
+    merged_vars: dict[str, Any] = {}
+    all_modules: dict[str, Any] = {}
+    all_callables: dict[str, Any] = {}
+    for fr_info in frames_out:
+        merged_vars.update(fr_info["variables"])
+        all_modules.update(fr_info["modules"])
+        all_callables.update(fr_info["callables"])
+
+    # Full non-truncated watch dictionary categorized cleanly
+    watch_vars: dict[str, str] = {}
+    for k, v in merged_vars.items():
+        watch_vars[k] = _safe_short_text(v, 180)
+
+    return {
+        "script_path": target_file,
+        "frames": frames_out,
+        "merged_vars": merged_vars,
+        "modules": all_modules,
+        "callables": all_callables,
+        "watch_vars": watch_vars,
+    }

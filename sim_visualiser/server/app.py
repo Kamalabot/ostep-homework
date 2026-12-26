@@ -21,13 +21,13 @@ from sim_visualiser.catalog.registry import CATEGORIES, get_all_catalog_entries,
 from sim_visualiser.config import CACHE_DIR, REPO_ROOT, STATIC_DIR
 from sim_visualiser.core.c_sim_runner import run_non_python_simulator
 from sim_visualiser.core.step_debugger import DebugSession, run_script_full
-from sim_visualiser.engines.memory_graph_engine import has_graphviz_dot
+from sim_visualiser.engines.memory_graph_engine import _dot_to_svg, has_graphviz_dot
 from sim_visualiser.engines.vectormation_engine import render_declarative_svg_storyboard
 from sim_visualiser.engines.viztracer_engine import (
     get_perfetto_web_dist_dir,
     load_filtered_trace_events,
 )
-from sim_visualiser.server.schemas import RefreshTraceRequest, RunRequest, StoryboardRequest
+from sim_visualiser.server.schemas import DotRenderRequest, RefreshTraceRequest, RunRequest, StoryboardRequest
 
 logger = logging.getLogger("sim_visualiser.server.app")
 
@@ -196,6 +196,13 @@ def vectormation_frame(req: StoryboardRequest) -> dict[str, str]:
     """Render an updated VectorMation declarative SVG storyboard for a given step."""
     svg = render_declarative_svg_storyboard(req.title, req.peripheral, req.steps, req.active_step)
     return {"svg": svg}
+
+
+@app.post("/api/memory_graph/render")
+def render_memory_graph_dot(req: DotRenderRequest) -> dict[str, Any]:
+    """Render a Graphviz DOT string to SVG via system `dot` when available."""
+    svg = _dot_to_svg(req.dot)
+    return {"svg": svg, "has_dot": has_graphviz_dot()}
 
 
 @app.get("/api/trace/{sim_id}")

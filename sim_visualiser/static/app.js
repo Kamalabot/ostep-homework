@@ -1,7 +1,7 @@
 /* Main controller for OSTEP Unified System Studio.
-   Features foldable top controls, full-visual tabbed right theater (VectorMation,
-   memory_graph, Split, VizTracer, Perfetto UI, Console), strict internal code scroll,
-   and Code <-> Visual Explainer with highlighted function calls & memory lookups. */
+   Coordinates foldable top controls, internal code scrolling, live Stack/Heap Explainer,
+   VectorMation Hardware + Stack/Heap Flow, memory_graph pan/zoom + full Variable/Module Explorer,
+   VizTracer Frame Manipulator, and embedded Perfetto UI. */
 
 (function () {
   function esc(val) {
@@ -35,6 +35,12 @@
     activeVtab: "vectormation",
     vmSubMode: "live",
     visualZoom: 1.0,
+    mgZoomMode: 1.0,
+    mgLayout: "auto",
+    mgShowModules: true,
+    activeMgTab: "vars",
+    activeMemGraph: null,
+    inspectorPayload: null,
     perfettoLoaded: false,
   };
 
@@ -85,6 +91,14 @@
     timelineSlider: document.getElementById("timelineSlider"),
     memoryGraphHost: document.getElementById("memoryGraphHost"),
     mgEngineBadge: document.getElementById("mgEngineBadge"),
+    mgCountBadge: document.getElementById("mgCountBadge"),
+    chkMgShowModules: document.getElementById("chkMgShowModules"),
+    mgLayoutSelect: document.getElementById("mgLayoutSelect"),
+    btnMgFit: document.getElementById("btnMgFit"),
+    btnMgNative: document.getElementById("btnMgNative"),
+    mgExplorerPanel: document.getElementById("mgExplorerPanel"),
+    mgVarSearch: document.getElementById("mgVarSearch"),
+    btnToggleExplorerSize: document.getElementById("btnToggleExplorerSize"),
     watchVarsGrid: document.getElementById("watchVarsGrid"),
     splitPeripheralHost: document.getElementById("splitPeripheralHost"),
     splitMemoryGraphHost: document.getElementById("splitMemoryGraphHost"),
@@ -104,6 +118,13 @@
     btnGuide: document.getElementById("btnGuide"),
     btnCloseGuide: document.getElementById("btnCloseGuide"),
     guideModal: document.getElementById("guideModal"),
+    dataInspectorModal: document.getElementById("dataInspectorModal"),
+    inspectorTitle: document.getElementById("inspectorTitle"),
+    inspectorSubtitle: document.getElementById("inspectorSubtitle"),
+    inspectorBody: document.getElementById("inspectorBody"),
+    inspectorFilterInput: document.getElementById("inspectorFilterInput"),
+    chkInspectorNonZero: document.getElementById("chkInspectorNonZero"),
+    btnCloseInspector: document.getElementById("btnCloseInspector"),
   };
 
   async function init() {
@@ -170,6 +191,7 @@
     state.breakpoints.clear();
     state.checkpoints = [];
     state.cursor = -1;
+    state.activeMemGraph = null;
     state.perfettoLoaded = false;
     els.simSelect.value = simId;
 
@@ -179,7 +201,8 @@
     els.hwDeltaText.textContent = "Click ⚡ Parse & Build Visuals to inspect full execution & diagrams.";
     els.storyStepBadge.textContent = "Ready";
     els.stateTransBadge.textContent = "IDLE";
-    els.expHighlights.innerHTML = '<span class="hl-muted">Function calls &amp; memory lookups on the active line appear here.</span>';
+    els.expHighlights.innerHTML = '<span class="hl-muted">Function calls &amp; Stack/Heap lookups on the active line appear here.</span>';
+    els.watchVarsGrid.innerHTML = '<p class="empty-note">Run or parse the simulator to inspect all Stack, Heap, and Module items.</p>';
 
     renderPrimer(sim);
     renderPresets();
@@ -344,6 +367,152 @@
     els.codeViewer.scrollTop = Math.max(0, desiredTop);
   }
 
+  function renderMemoryGraphViews(mgSnap) {
+    if (!mgSnap) return;
+    state.activeMgTab = state.activeMgTab || "vars";
+    state.activeMemGraph = mgSnap;
+
+    const exp = (mgSnap.graph && mgSnap.graph.explorer) || {};
+    els.mgEngineBadge.textContent = mgSnap.engine + (mgSnap.has_dot_binary ? " (DOT)" : "");
+    els.mgCountBadge.textContent = `${(exp.frames || []).length} Frame(s) • ${exp.total_vars ?? 0} Vars • ${exp.total_heap_nodes ?? 0} Heap • ${(exp.modules || []).length} Modules`;
+
+    const opts = {
+      layout: state.mgLayout,
+      showModules: state.mgShowModules,
+      zoomMode: state.mgZoomMode,
+      onEngineResolved: (lbl) => {
+        els.mgEngineBadge.textContent = lbl;
+      },
+    };
+    window.renderMemoryGraphFallback(els.memoryGraphHost, mgSnap, opts);
+    window.renderMemoryGraphFallback(els.splitMemoryGraphHost, mgSnap, {
+      ...opts,
+      zoomMode: "fit",
+    });
+
+    renderExplorer(mgSnap);
+  }
+
+  function renderExplorer(mgSnap) {
+    const graph = (mgSnap && mgSnap.graph) || {};
+    const exp = graph.explorer || { frames: [], modules: [], callables: [] };
+    const q = (els.mgVarSearch.value || "").trim().toLowerCase();
+    const tab = state.activeMgTab;
+    const cards = [];
+
+    if (tab === "vars") {
+      (exp.frames || []).forEach((fr) => {
+        const vars = (fr.variables || []).filter(
+          (v) => !q || v.name.toLowerCase().includes(q) || String(v.repr).toLowerCase().includes(q)
+        );
+        if (!vars.length && q) return;
+        cards.push(
+          `<div class="watch-section-title">${fr.is_module ? "Module: &lt;main&gt;" : esc(fr.name) + "()"} (Line ${fr.line}) — ${vars.length} variable(s)</div>`
+        );
+        vars.forEach((v) => {
+          cards.push(`<div class="watch-card" data-inspect-frame="${esc(fr.id)}" data-inspect-var="${esc(v.name)}" data-inspect-node="${esc(v.node_id || "")}">
+            <div class="wk"><span>${esc(v.name)}</span><span class="wt">${esc(v.type)}</span></div>
+            <div class="wv" title="${esc(v.repr)}">${esc(v.repr)}</div>
+          </div>`);
+        });
+      });
+    } else if (tab === "heap") {
+      const heapNodes = (graph.nodes || []).filter(
+        (n) => n.kind !== "frame" && n.kind !== "module" && n.kind !== "callable"
+      );
+      const filtered = heapNodes.filter(
+        (n) => !q || n.label.toLowerCase().includes(q) || JSON.stringify(n.fields || []).toLowerCase().includes(q)
+      );
+      if (filtered.length) {
+        cards.push(`<div class="watch-section-title">Live Heap Objects (${filtered.length}) — click any object to inspect all elements</div>`);
+        filtered.forEach((n) => {
+          const preview = (n.fields || []).slice(0, 3).map((f) => `${f.key}=${f.value}`).join(", ");
+          cards.push(`<div class="watch-card" data-inspect-node="${esc(n.id)}">
+            <div class="wk"><span>${esc(n.label)}</span><span class="wt">${esc(n.addr || n.kind)}</span></div>
+            <div class="wv" title="${esc(preview)}">${esc(preview || n.kind)}</div>
+          </div>`);
+        });
+      }
+    } else if (tab === "modules") {
+      const mods = (exp.modules || []).filter(
+        (m) => !q || m.name.toLowerCase().includes(q) || m.module_name.toLowerCase().includes(q)
+      );
+      const defs = (exp.callables || []).filter((c) => !q || c.name.toLowerCase().includes(q));
+      if (mods.length) {
+        cards.push(`<div class="watch-section-title">Loaded Python Modules (${mods.length})</div>`);
+        mods.forEach((m) => {
+          cards.push(`<div class="watch-card" data-inspect-node="mod.${esc(m.name)}">
+            <div class="wk"><span>import ${esc(m.name)}</span><span class="wt">module</span></div>
+            <div class="wv">${esc((m.exports || []).slice(0, 6).join(", ") || m.module_name)}</div>
+          </div>`);
+        });
+      }
+      if (defs.length) {
+        cards.push(`<div class="watch-section-title">Loaded Classes &amp; Functions (${defs.length})</div>`);
+        defs.forEach((c) => {
+          cards.push(`<div class="watch-card">
+            <div class="wk"><span>${esc(c.name)}</span><span class="wt">${esc(c.kind)}</span></div>
+            <div class="wv">${c.kind === "class" ? "Class blueprint in module" : "Callable function"}</div>
+          </div>`);
+        });
+      }
+    }
+
+    els.watchVarsGrid.innerHTML = cards.length
+      ? cards.join("")
+      : '<p class="empty-note">No matching variables, heap objects, or modules.</p>';
+  }
+
+  function openDataInspector(title, subtitle, dataObj) {
+    state.inspectorPayload = { title, subtitle, dataObj };
+    els.inspectorTitle.textContent = title;
+    els.inspectorSubtitle.textContent = subtitle || "";
+    els.inspectorFilterInput.value = "";
+    els.chkInspectorNonZero.checked = false;
+    renderInspectorBody();
+    els.dataInspectorModal.classList.remove("hidden");
+  }
+
+  function renderInspectorBody() {
+    if (!state.inspectorPayload) return;
+    const { dataObj } = state.inspectorPayload;
+    const q = (els.inspectorFilterInput.value || "").trim().toLowerCase();
+    const onlyNonZero = els.chkInspectorNonZero.checked;
+
+    if (!dataObj) {
+      els.inspectorBody.innerHTML = "<p class='empty-note'>No detailed data recorded for this node.</p>";
+      return;
+    }
+
+    let rows = [];
+    if (dataObj.kind === "sequence" || dataObj.kind === "set") {
+      const list = onlyNonZero && dataObj.non_zero && dataObj.non_zero.length
+        ? dataObj.non_zero.map(([idx, val]) => [`[${idx}]`, val])
+        : (dataObj.items || []).map((val, idx) => [`[${idx}]`, val]);
+      rows = list.filter(([k, v]) => (!onlyNonZero || !["0", "127", "None", "''", "False"].includes(String(v))) && (!q || String(k).toLowerCase().includes(q) || String(v).toLowerCase().includes(q)));
+    } else if (dataObj.kind === "dict") {
+      rows = (dataObj.pairs || []).filter(([k, v]) => !q || String(k).toLowerCase().includes(q) || String(v).toLowerCase().includes(q));
+    } else if (dataObj.kind === "object") {
+      rows = Object.entries(dataObj.attrs || {}).filter(([k, v]) => !q || k.toLowerCase().includes(q) || String(v).toLowerCase().includes(q));
+    } else if (dataObj.kind === "module") {
+      rows = (dataObj.exports || []).filter((e) => !q || e.toLowerCase().includes(q)).map((e) => [e, "exported symbol"]);
+    } else {
+      rows = [["value", dataObj.repr]];
+    }
+
+    if (!rows.length) {
+      els.inspectorBody.innerHTML = "<p class='empty-note'>No matching entries.</p>";
+      return;
+    }
+
+    const note = dataObj.truncated ? `<div class="sub-hint" style="margin-bottom:6px">Showing ${rows.length} of ${dataObj.length} total items (use Step-by-Step or Non-Zero filter for full inspection).</div>` : "";
+    els.inspectorBody.innerHTML =
+      note +
+      `<table class="insp-table"><thead><tr><th>Key / Index / Attribute</th><th>Value</th></tr></thead><tbody>` +
+      rows.slice(0, 600).map(([k, v]) => `<tr><td class="insp-key">${esc(k)}</td><td class="insp-val">${esc(v)}</td></tr>`).join("") +
+      `</tbody></table>`;
+  }
+
   function applySnapshot(snap, cursor, total) {
     if (!snap) return;
     state.cursor = cursor;
@@ -363,14 +532,20 @@
     els.hwDeltaText.textContent = nar.visual_equivalent || nar.hardware_delta || "";
     els.stateTransBadge.textContent = nar.state_transition || snap.event || "STEP";
 
-    // Render highlighted calls, memory reads, and memory writes
+    // Render highlighted calls, memory reads, writes, and Stack/Heap data-flow pills
     const chips = [];
     (nar.calls_highlighted || []).forEach((c) => chips.push(`<span class="hl-chip hl-call">Call: ${esc(c)}</span>`));
     (nar.memory_reads || []).forEach((r) => chips.push(`<span class="hl-chip hl-read">Read ${esc(r.target)} → ${esc(r.value)}</span>`));
     (nar.memory_writes || []).forEach((w) => chips.push(`<span class="hl-chip hl-write">Write ${esc(w.target)} = ${esc(w.new)}</span>`));
+    const df = nar.data_flow || {};
+    (df.sources || []).slice(0, 2).forEach((s) => {
+      if (!nar.memory_reads?.some((r) => r.target === s.name)) {
+        chips.push(`<span class="hl-chip hl-read">${esc(s.origin.toUpperCase())}: ${esc(s.name)}=${esc(s.value)}</span>`);
+      }
+    });
     els.expHighlights.innerHTML = chips.length
       ? chips.join("")
-      : '<span class="hl-muted">Executing statement logic (no memory array lookup on this line).</span>';
+      : '<span class="hl-muted">Executing statement logic (inspect Stack &amp; Heap Data Flow in VectorMation).</span>';
 
     // Update VectorMation (both full & split views)
     window.renderPeripheralHardware(els.peripheralStage, snap.hardware, nar);
@@ -379,16 +554,8 @@
     // Update memory_graph (both full & split views)
     const mgSnap = snap.memory_graph || findNearestMemoryGraph(cursor);
     if (mgSnap) {
-      els.mgEngineBadge.textContent = mgSnap.engine + (mgSnap.has_dot_binary ? " (SVG)" : " (Browser SVG)");
-      window.renderMemoryGraphFallback(els.memoryGraphHost, mgSnap);
-      window.renderMemoryGraphFallback(els.splitMemoryGraphHost, mgSnap);
-      applyZoom();
+      renderMemoryGraphViews(mgSnap);
     }
-
-    const watch = snap.watch_vars || {};
-    els.watchVarsGrid.innerHTML = Object.entries(watch)
-      .map(([k, v]) => `<div class="watch-card"><div class="wk">${esc(k)}</div><div class="wv" title="${esc(v)}">${esc(v)}</div></div>`)
-      .join("");
 
     els.callStackHost.innerHTML = (snap.call_stack || [])
       .map((f) => `<span class="cs-chip">${esc(f.func)} (L${f.line})</span>`)
@@ -653,8 +820,42 @@
     const z = state.visualZoom;
     els.peripheralStage.style.transform = `scale(${z})`;
     els.vectormationSceneHost.style.transform = `scale(${z})`;
-    const mgSvg = els.memoryGraphHost.querySelector("svg");
-    if (mgSvg) mgSvg.style.transform = `scale(${z})`;
+    window.applyMemoryGraphScale(els.memoryGraphHost, state.mgZoomMode);
+    if (state.activeVtab === "split") {
+      window.applyMemoryGraphScale(els.splitMemoryGraphHost, "fit");
+    }
+  }
+
+  function inspectNodeByIds(nodeId, frameId, varName) {
+    if (!state.activeMemGraph || !state.activeMemGraph.graph) return;
+    const graph = state.activeMemGraph.graph;
+    const nodeData = graph.node_data || {};
+
+    if (nodeId && nodeData[nodeId]) {
+      const node = (graph.nodes || []).find((n) => n.id === nodeId);
+      openDataInspector(
+        node ? node.label : nodeId,
+        `Node ${nodeId} ${node && node.addr ? "• " + node.addr : ""}`,
+        nodeData[nodeId]
+      );
+      return;
+    }
+
+    if (frameId && varName) {
+      const fr = (graph.explorer?.frames || []).find((f) => f.id === frameId);
+      const v = fr && (fr.variables || []).find((it) => it.name === varName);
+      if (v) {
+        openDataInspector(`${varName} (${v.type})`, `Frame: ${fr.name} (L${fr.line})`, v.data);
+        return;
+      }
+    }
+
+    // Fallback for frame or callable nodes in SVG
+    const node = (graph.nodes || []).find((n) => n.id === nodeId);
+    if (node) {
+      const pairs = (node.fields || []).map((f) => [f.key || "", f.value || String(f)]);
+      openDataInspector(node.label, `Kind: ${node.kind}`, { kind: "dict", pairs, length: pairs.length });
+    }
   }
 
   function bindEvents() {
@@ -758,7 +959,70 @@
       document.querySelectorAll("#visualTabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
       document.querySelectorAll(".vtab-panel").forEach((p) => p.classList.toggle("active", p.id === `vtab-${tab}`));
       if (tab === "perfetto" && !state.perfettoLoaded && state.viztracerResult) reloadPerfettoIframe();
+      if ((tab === "memgraph" || tab === "split") && state.activeMemGraph) {
+        renderMemoryGraphViews(state.activeMemGraph);
+      }
     });
+
+    // memory_graph toolbar & explorer events
+    els.chkMgShowModules.addEventListener("change", () => {
+      state.mgShowModules = els.chkMgShowModules.checked;
+      if (state.activeMemGraph) renderMemoryGraphViews(state.activeMemGraph);
+    });
+
+    els.mgLayoutSelect.addEventListener("change", () => {
+      state.mgLayout = els.mgLayoutSelect.value;
+      if (state.activeMemGraph) renderMemoryGraphViews(state.activeMemGraph);
+    });
+
+    els.btnMgFit.addEventListener("click", () => {
+      state.mgZoomMode = "fit";
+      window.applyMemoryGraphScale(els.memoryGraphHost, "fit");
+    });
+
+    els.btnMgNative.addEventListener("click", () => {
+      state.mgZoomMode = 1.0;
+      window.applyMemoryGraphScale(els.memoryGraphHost, 1.0);
+    });
+
+    document.getElementById("mgExplorerTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-mgtab]");
+      if (!btn) return;
+      state.activeMgTab = btn.dataset.mgtab;
+      document.querySelectorAll("#mgExplorerTabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      if (state.activeMemGraph) renderExplorer(state.activeMemGraph);
+    });
+
+    els.mgVarSearch.addEventListener("input", () => {
+      if (state.activeMemGraph) renderExplorer(state.activeMemGraph);
+    });
+
+    els.btnToggleExplorerSize.addEventListener("click", () => {
+      const exp = els.mgExplorerPanel.classList.toggle("expanded");
+      els.btnToggleExplorerSize.textContent = exp ? "⤡ Compact" : "⤢ Expand";
+      if (state.mgZoomMode === "fit") {
+        setTimeout(() => window.applyMemoryGraphScale(els.memoryGraphHost, "fit"), 160);
+      }
+    });
+
+    // Click-to-inspect from SVG nodes or Explorer variable cards
+    [els.memoryGraphHost, els.splitMemoryGraphHost, els.watchVarsGrid].forEach((host) => {
+      host.addEventListener("click", (e) => {
+        const card = e.target.closest("[data-inspect-node], [data-inspect-var]");
+        if (card) {
+          inspectNodeByIds(card.dataset.inspectNode, card.dataset.inspectFrame, card.dataset.inspectVar);
+          return;
+        }
+        const gNode = e.target.closest("[data-node-id]");
+        if (gNode) {
+          inspectNodeByIds(gNode.dataset.nodeId, null, null);
+        }
+      });
+    });
+
+    els.btnCloseInspector.addEventListener("click", () => els.dataInspectorModal.classList.add("hidden"));
+    els.inspectorFilterInput.addEventListener("input", renderInspectorBody);
+    els.chkInspectorNonZero.addEventListener("change", renderInspectorBody);
 
     els.btnVmModeLive.addEventListener("click", () => {
       state.vmSubMode = "live";
@@ -797,9 +1061,26 @@
       }
     });
 
-    document.getElementById("btnZoomIn").addEventListener("click", () => { state.visualZoom = Math.min(2.2, state.visualZoom + 0.15); applyZoom(); });
-    document.getElementById("btnZoomOut").addEventListener("click", () => { state.visualZoom = Math.max(0.5, state.visualZoom - 0.15); applyZoom(); });
-    document.getElementById("btnZoomReset").addEventListener("click", () => { state.visualZoom = 1.0; applyZoom(); });
+    document.getElementById("btnZoomFit").addEventListener("click", () => {
+      state.visualZoom = 1.0;
+      state.mgZoomMode = "fit";
+      applyZoom();
+    });
+    document.getElementById("btnZoomIn").addEventListener("click", () => {
+      state.visualZoom = Math.min(2.2, state.visualZoom + 0.15);
+      state.mgZoomMode = typeof state.mgZoomMode === "number" ? Math.min(2.4, state.mgZoomMode + 0.15) : 1.15;
+      applyZoom();
+    });
+    document.getElementById("btnZoomOut").addEventListener("click", () => {
+      state.visualZoom = Math.max(0.5, state.visualZoom - 0.15);
+      state.mgZoomMode = typeof state.mgZoomMode === "number" ? Math.max(0.35, state.mgZoomMode - 0.15) : 0.85;
+      applyZoom();
+    });
+    document.getElementById("btnZoomReset").addEventListener("click", () => {
+      state.visualZoom = 1.0;
+      state.mgZoomMode = 1.0;
+      applyZoom();
+    });
 
     els.btnGuide.addEventListener("click", () => els.guideModal.classList.remove("hidden"));
     els.btnCloseGuide.addEventListener("click", () => els.guideModal.classList.add("hidden"));

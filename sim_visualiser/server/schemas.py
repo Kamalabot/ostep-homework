@@ -24,3 +24,8 @@ class StoryboardRequest(BaseModel):
     peripheral: str
     steps: list[dict[str, Any]] = Field(default_factory=list)
     active_step: int = 0
+
+
+class DotRenderRequest(BaseModel):
+    dot: str
+

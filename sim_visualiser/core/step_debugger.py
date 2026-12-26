@@ -1,4 +1,4 @@
-"""Step-by-step, function-wise, and script-wise Python execution engine with rich call/memory telemetry."""
+"""Step-by-step, function-wise, and script-wise Python execution engine with Call Stack, Heap, and Data-Flow telemetry."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import os
 import queue
 import sys
 import threading
+import time
 import traceback
 from pathlib import Path
 from typing import Any
@@ -21,14 +22,16 @@ from sim_visualiser.core.compat_shim import (
     compile_with_py2_compat,
     py2_div,
 )
-from sim_visualiser.core.state_extractor import extract_domain_scope, extract_hardware_state
+from sim_visualiser.core.state_extractor import (
+    extract_execution_scopes,
+    extract_hardware_state,
+)
 from sim_visualiser.engines.memory_graph_engine import capture_memory_graph
 from sim_visualiser.engines.vectormation_engine import generate_vectormation_bundle
 from sim_visualiser.engines.viztracer_engine import run_with_viztracer
 
 logger = logging.getLogger("sim_visualiser.core.step_debugger")
 
-# Global execution lock because sys.argv, cwd, and sys.stdout are process-global
 _EXEC_LOCK = threading.Lock()
 
 
@@ -80,7 +83,7 @@ def _extract_call_args(frame: Any) -> dict[str, str]:
         if name in frame.f_locals:
             try:
                 r = repr(frame.f_locals[name])
-                out[name] = r if len(r) <= 32 else r[:29] + "..."
+                out[name] = r if len(r) <= 36 else r[:33] + "..."
             except Exception:
                 pass
     return out
@@ -102,22 +105,25 @@ def _build_step_snapshot(
     return_val: str | None = None,
     include_memory_graph: bool = True,
     render_mg_svg: bool = True,
+    full_item_cap: int = 512,
+    use_mg_dot: bool = True,
 ) -> dict[str, Any]:
-    """Construct a rich synchronized UI snapshot with hardware state, call/memory highlights, and explainer."""
+    """Construct a rich synchronized UI snapshot with hardware, Call Stack, memory_graph, and Data Flow."""
     line_text = lines[line_no - 1] if 1 <= line_no <= len(lines) else ""
-    hw_state = extract_hardware_state(meta["peripheral"], frame.f_locals, frame.f_globals)
-    domain_scope = extract_domain_scope(frame.f_locals, frame.f_globals)
-
-    watch_vars: dict[str, str] = {}
-    for k, v in list(domain_scope.items())[:22]:
-        try:
-            r = repr(v)
-        except Exception:
-            r = f"<{type(v).__name__}>"
-        watch_vars[k] = r if len(r) <= 80 else r[:77] + "..."
+    hw_state = extract_hardware_state(meta["peripheral"], frame.f_locals, frame.f_globals, frame=frame)
+    exec_scopes = extract_execution_scopes(
+        frame=frame,
+        script_path=meta.get("path"),
+        f_locals=frame.f_locals,
+        f_globals=frame.f_globals,
+    )
+    watch_vars = exec_scopes["watch_vars"]
 
     call_args = _extract_call_args(frame) if event == "call" else None
-    l_analysis = line_analyses.get(line_no, {"calls": [], "reads": [], "writes": [], "subscripts": [], "branch": ""})
+    l_analysis = line_analyses.get(
+        line_no,
+        {"calls": [], "reads": [], "scalar_reads": [], "writes": [], "subscripts": [], "branch": "", "expr": "", "op_kind": ""},
+    )
 
     narration = build_rich_explainer(
         meta=meta,
@@ -135,13 +141,18 @@ def _build_step_snapshot(
         call_args=call_args,
         return_val=return_val,
         stdout_delta=stdout_delta,
+        exec_scopes=exec_scopes,
     )
 
-    mem_graph = capture_memory_graph(domain_scope, render_svg=render_mg_svg) if include_memory_graph else None
+    mem_graph = (
+        capture_memory_graph(exec_scopes, render_svg=render_mg_svg, full_item_cap=full_item_cap, use_mg_dot=use_mg_dot)
+        if include_memory_graph
+        else None
+    )
 
     call_stack: list[dict[str, Any]] = []
     cur = frame
-    while cur is not None and len(call_stack) < 12:
+    while cur is not None and len(call_stack) < 16:
         if cur.f_code.co_filename == frame.f_code.co_filename:
             call_stack.append(
                 {
@@ -315,6 +326,8 @@ class DebugSession:
             prev_watch=self._prev_watch,
             return_val=return_val,
             include_memory_graph=True,
+            render_mg_svg=False,
+            full_item_cap=4096,
         )
         self._prev_hw = snap["hardware"]
         self._prev_watch = snap["watch_vars"]
@@ -440,7 +453,7 @@ class DebugSession:
 
 
 def run_script_full(sim_id: str, cli_args: list[str], mode: str = "script") -> dict[str, Any]:
-    """Execute an OSTEP Python script, recording VizTracer timeline plus dense intermediate checkpoints."""
+    """Execute an OSTEP Python script, recording VizTracer timeline, Call Stack memory_graphs, and VectorMation."""
     meta = get_catalog_entry(sim_id)
     if meta is None or meta["kind"] != "python":
         raise ValueError(f"Expected Python simulator ID, got: {sim_id}")
@@ -455,14 +468,20 @@ def run_script_full(sim_id: str, cli_args: list[str], mode: str = "script") -> d
     prev_hw: list[dict[str, Any] | None] = [None]
     prev_watch: list[dict[str, str] | None] = [None]
     line_counter = [0]
-    started_main = [parse_line <= 1]
+    seen_setup_keys: set[str] = set()
     compactions = [0]
     eligible_counter = [0]
-    mg_built = [0]
     per_func_hits: dict[str, int] = {}
+    per_line_hits: dict[tuple[str, int], int] = {}
+    mg_dot_budget_end = [time.perf_counter() + 2.5]
     target_canonic = os.path.normcase(os.path.abspath(str(script_path)))
     _SKIP_CALL_BODIES = {"memoryDump", "dump", "fillPage", "initPageDir", "initPageTablePage", "init_memory"}
-    _INIT_HEAVY = ("init", "fill", "Init", "__init__", "findFree")
+    _INIT_HEAVY = ("init", "fill", "Init", "__init__", "findFree", "procAlloc")
+    _MICRO_HELPERS = {
+        "zassert", "dospace", "get_reg", "set_reg", "get_regnum", "get_regname",
+        "get_cond", "set_cond", "get_condlist", "get_regnums", "get_pc", "set_pc",
+        "getcurr", "gettid", "isdone", "removecommas", "getarg",
+    }
 
     def trace_collector(frame: Any, event: str, arg: Any) -> Any:
         if os.path.normcase(os.path.abspath(frame.f_code.co_filename)) != target_canonic:
@@ -470,50 +489,60 @@ def run_script_full(sim_id: str, cli_args: list[str], mode: str = "script") -> d
         fn = frame.f_code.co_name
         if event == "call" and fn in _SKIP_CALL_BODIES:
             return None
+        if fn in _MICRO_HELPERS and mode == "script":
+            return None
         if event == "line":
             line_counter[0] += 1
         if line_counter[0] > MAX_SCRIPT_STEPS:
             return None
 
         ln = frame.f_lineno
-        if fn == "<module>" and ln >= parse_line:
-            started_main[0] = True
-        if not started_main[0]:
-            return trace_collector
-
-        l_info = line_analyses.get(ln, {})
-        has_mem_read = bool(l_info.get("subscripts"))
-        has_mem_or_call = bool(has_mem_read or l_info.get("calls") or l_info.get("writes"))
         txt = lines[ln - 1] if 1 <= ln <= len(lines) else ""
 
-        if any(fn.startswith(p) for p in _INIT_HEAVY):
-            per_func_hits[fn] = per_func_hits.get(fn, 0) + 1
-            if per_func_hits[fn] > 4 and event != "return":
+        # Before parse_args(): capture module imports, class/def bindings, and parser/options setup
+        if fn == "<module>" and ln < parse_line:
+            curr_keys = {k for k in frame.f_globals.keys() if not k.startswith("__")}
+            new_keys = curr_keys - seen_setup_keys
+            is_import_or_def = txt.lstrip().startswith(("import ", "from ", "class ", "def ")) or "parse_args" in txt
+            if not (new_keys or is_import_or_def):
                 return trace_collector
-
-        should_capture = False
-        if mode == "function":
-            should_capture = event in ("call", "return") and fn != "<module>"
+            seen_setup_keys.update(new_keys)
+            should_capture = True
         else:
-            should_capture = (
-                (event in ("call", "return") and fn != "<module>")
-                or (event == "line" and (has_mem_read or "print" in txt or has_mem_or_call))
-                or (event == "line" and line_counter[0] % 8 == 1)
-            )
+            l_info = line_analyses.get(ln, {})
+            has_mem_read = bool(l_info.get("subscripts"))
+            has_mem_or_call = bool(has_mem_read or l_info.get("calls") or l_info.get("writes"))
+
+            if any(fn.startswith(p) for p in _INIT_HEAVY):
+                per_func_hits[fn] = per_func_hits.get(fn, 0) + 1
+                if per_func_hits[fn] > 6 and event != "return":
+                    return trace_collector
+
+            # Prevent tight initialization/data loops (e.g. range(1024)) from flooding all 220 slots
+            if event == "line":
+                lk = (fn, ln)
+                hits = per_line_hits.get(lk, 0) + 1
+                per_line_hits[lk] = hits
+                if hits > 8 and (hits & (hits - 1)) != 0:
+                    return trace_collector
+
+            if mode == "function":
+                should_capture = event in ("call", "return") and fn != "<module>"
+            else:
+                should_capture = (
+                    (event in ("call", "return") and fn != "<module>")
+                    or (event == "line" and (has_mem_read or "print" in txt or has_mem_or_call))
+                    or (event == "line" and line_counter[0] % 8 == 1)
+                )
 
         if should_capture:
             eligible_counter[0] += 1
             stride = 1 << min(compactions[0], 5)
-            # Adaptive stride keeps uniform coverage from start to finish without blowing cap
             if eligible_counter[0] % stride != 0:
                 return trace_collector
             if len(checkpoints) >= 220:
                 checkpoints[:] = checkpoints[::2]
                 compactions[0] += 1
-
-            build_mg = mg_built[0] < 45 and (event in ("call", "return") or len(checkpoints) % 4 == 0)
-            if build_mg:
-                mg_built[0] += 1
 
             rv = None
             if event == "return":
@@ -521,6 +550,7 @@ def run_script_full(sim_id: str, cli_args: list[str], mode: str = "script") -> d
                     rv = repr(arg)[:48]
                 except Exception:
                     pass
+            use_mg = (event in ("call", "return") or len(checkpoints) % 4 == 0) and (time.perf_counter() < mg_dot_budget_end[0])
             snap = _build_step_snapshot(
                 step_idx=len(checkpoints),
                 meta=meta,
@@ -535,8 +565,10 @@ def run_script_full(sim_id: str, cli_args: list[str], mode: str = "script") -> d
                 prev_hw=prev_hw[0],
                 prev_watch=prev_watch[0],
                 return_val=rv,
-                include_memory_graph=build_mg,
+                include_memory_graph=True,
                 render_mg_svg=False,
+                full_item_cap=128,
+                use_mg_dot=use_mg,
             )
             prev_hw[0] = snap["hardware"]
             prev_watch[0] = snap["watch_vars"]
@@ -548,6 +580,7 @@ def run_script_full(sim_id: str, cli_args: list[str], mode: str = "script") -> d
         exec(code, ns_viz, ns_viz)
 
     def run_checkpoints() -> None:
+        mg_dot_budget_end[0] = time.perf_counter() + 2.5
         ns: dict[str, Any] = {"__name__": "__main__", "__file__": str(script_path), "_py2_div": py2_div}
         prev_trace = sys.gettrace()
         sys.settrace(trace_collector)
@@ -561,7 +594,16 @@ def run_script_full(sim_id: str, cli_args: list[str], mode: str = "script") -> d
                     self.f_locals = f_ns
                     self.f_globals = f_ns
                     self.f_lineno = len(lines)
-                    self.f_code = type("C", (), {"co_filename": str(script_path), "co_name": "<module>"})()
+                    self.f_code = type(
+                        "C",
+                        (),
+                        {
+                            "co_filename": str(script_path),
+                            "co_name": "<module>",
+                            "co_varnames": (),
+                            "co_argcount": 0,
+                        },
+                    )()
                     self.f_back = None
 
             final_snap = _build_step_snapshot(
@@ -578,7 +620,8 @@ def run_script_full(sim_id: str, cli_args: list[str], mode: str = "script") -> d
                 prev_hw=prev_hw[0],
                 prev_watch=prev_watch[0],
                 include_memory_graph=True,
-                render_mg_svg=True,
+                render_mg_svg=False,
+                full_item_cap=4096,
             )
             checkpoints.append(final_snap)
 

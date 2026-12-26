@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OSTEP System Studio — Unified Visualiser</title>
   <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@viz-js/viz@3/viz-standalone.js" defer></script>
 </head>
 <body>
   <!-- Compact Top Header + Quick Controls -->
@@ -13,7 +14,7 @@
       <div class="brand-logo">OS</div>
       <div>
         <h1>OSTEP System Studio</h1>
-        <p class="subtitle">Step-by-step OS explainer with detailed VectorMation, memory_graph, VizTracer &amp; Perfetto</p>
+        <p class="subtitle">Step-by-step OS explainer with VectorMation Stack/Heap Flow, memory_graph, VizTracer &amp; Perfetto</p>
       </div>
     </div>
 
@@ -106,7 +107,7 @@
           </div>
         </div>
         <div class="exp-highlights" id="expHighlights">
-          <span class="hl-muted">Function calls &amp; memory lookups on the active line appear here.</span>
+          <span class="hl-muted">Function calls &amp; Stack/Heap lookups on the active line appear here.</span>
         </div>
       </div>
 
@@ -125,6 +126,7 @@
           <button class="tab-btn" data-vtab="console">💻 Console &amp; Stack</button>
         </div>
         <div class="theater-tools">
+          <button class="btn btn-sm" id="btnZoomFit" title="Fit diagram to viewport">Fit</button>
           <button class="btn btn-sm" id="btnZoomOut">−</button>
           <button class="btn btn-sm" id="btnZoomReset">100%</button>
           <button class="btn btn-sm" id="btnZoomIn">+</button>
@@ -137,7 +139,7 @@
         <div id="vtab-vectormation" class="vtab-panel active">
           <div class="subbar">
             <div class="subbar-left">
-              <button class="tab-btn active" id="btnVmModeLive">Live Interactive Operation</button>
+              <button class="tab-btn active" id="btnVmModeLive">Live Hardware + Stack/Heap Flow</button>
               <button class="tab-btn" id="btnVmModeScene">VectorMathAnim Scene &amp; Script</button>
             </div>
             <a id="btnDownloadVmScript" class="btn btn-sm" href="#" download>⬇ Download VectorMation .py</a>
@@ -157,27 +159,59 @@
           </div>
         </div>
 
-        <!-- TAB 2: FULL MEMORY_GRAPH -->
+        <!-- TAB 2: FULL MEMORY_GRAPH + COMPLETE VARIABLE/MODULE/HEAP EXPLORER -->
         <div id="vtab-memgraph" class="vtab-panel">
-          <div class="subbar">
-            <span id="mgEngineBadge" class="sub-badge">memory_graph</span>
-            <span class="sub-hint">Live heap objects, pointers &amp; OS tables at the current step</span>
+          <div class="subbar mg-toolbar">
+            <div class="mg-toolbar-left">
+              <span id="mgEngineBadge" class="sub-badge">memory_graph</span>
+              <span id="mgCountBadge" class="sub-hint">Call Stack, Modules &amp; Heap</span>
+            </div>
+            <div class="mg-toolbar-right">
+              <label class="toggle-chip" title="Show or hide imported modules & defs inside the graph canvas (always visible in Explorer below)">
+                <input type="checkbox" id="chkMgShowModules" checked /> Modules &amp; Defs
+              </label>
+              <select id="mgLayoutSelect" class="func-jump" title="Choose graph layout renderer">
+                <option value="auto">Auto (Viz.js / Graphviz)</option>
+                <option value="structured">Interactive Clickable DAG</option>
+              </select>
+              <button class="btn btn-sm" id="btnMgFit" title="Fit entire graph into view">Fit</button>
+              <button class="btn btn-sm" id="btnMgNative" title="1:1 readable scale (drag to pan)">1:1 Pan</button>
+            </div>
           </div>
-          <div id="memoryGraphHost" class="graph-host zoom-target">
-            <p class="empty-note">Click <strong>⚡ Parse &amp; Build Visuals</strong> or step through code to inspect memory objects.</p>
+
+          <div id="memoryGraphHost" class="graph-host zoom-target" title="Drag background to pan; click any node to inspect all data">
+            <p class="empty-note">Click <strong>⚡ Parse &amp; Build Visuals</strong> or step through code to inspect Call Stack, Loaded Modules &amp; Heap objects.</p>
           </div>
-          <div id="watchVarsGrid" class="watch-grid"></div>
+
+          <!-- Expandable Full Variable, Stack, Heap & Module Explorer -->
+          <div class="mg-explorer" id="mgExplorerPanel">
+            <div class="mg-exp-header">
+              <div class="tab-bar" id="mgExplorerTabs">
+                <button class="tab-btn active" data-mgtab="vars">Stack &amp; All Variables</button>
+                <button class="tab-btn" data-mgtab="heap">Heap Objects</button>
+                <button class="tab-btn" data-mgtab="modules">Loaded Modules &amp; Defs</button>
+              </div>
+              <div class="mg-exp-tools">
+                <input type="text" id="mgVarSearch" class="mg-search" placeholder="Filter vars, modules, keys..." />
+                <button class="btn btn-sm" id="btnToggleExplorerSize" title="Expand or compact Variable Explorer">⤢ Expand</button>
+              </div>
+            </div>
+            <div id="watchVarsGrid" class="watch-grid"></div>
+          </div>
         </div>
 
         <!-- TAB 3: SPLIT VECTORMATION + MEMORY_GRAPH PARALLEL VIEW -->
         <div id="vtab-split" class="vtab-panel">
           <div class="split-dual">
             <div class="split-pane">
-              <div class="subbar"><span class="sub-badge">VectorMation Live Hardware</span></div>
+              <div class="subbar"><span class="sub-badge">VectorMation Hardware + Stack/Heap Flow</span></div>
               <div id="splitPeripheralHost" class="stage-scroll"></div>
             </div>
             <div class="split-pane">
-              <div class="subbar"><span class="sub-badge">memory_graph Live Objects</span></div>
+              <div class="subbar">
+                <span class="sub-badge">memory_graph Live Objects</span>
+                <span class="sub-hint">Drag to pan • Click node to inspect</span>
+              </div>
               <div id="splitMemoryGraphHost" class="graph-host"></div>
             </div>
           </div>
@@ -224,6 +258,24 @@
     </section>
   </main>
 
+  <!-- Full Object / Array / Module Data Inspector Modal -->
+  <div class="modal hidden" id="dataInspectorModal">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <div>
+          <h2 id="inspectorTitle">Data Inspector</h2>
+          <div id="inspectorSubtitle" class="sub-hint"></div>
+        </div>
+        <div class="inspector-actions">
+          <input type="text" id="inspectorFilterInput" placeholder="Filter index / key / value..." />
+          <label class="toggle-chip"><input type="checkbox" id="chkInspectorNonZero" /> Non-Zero Only</label>
+          <button class="btn btn-sm" id="btnCloseInspector">✕</button>
+        </div>
+      </div>
+      <div class="inspector-body" id="inspectorBody"></div>
+    </div>
+  </div>
+
   <div class="modal hidden" id="guideModal">
     <div class="modal-card">
       <div class="modal-head">
@@ -233,8 +285,9 @@
       <div class="modal-body">
         <ol>
           <li><strong>Foldable Controls:</strong> Use <strong>▾ Controls</strong> in the top bar whenever you want to adjust presets, granularity, or working parameters, then fold it away for maximum visual canvas space.</li>
-          <li><strong>Code &amp; Visual Explainer (Left):</strong> Shows the Script Primer, active function calls, exact memory reads/writes, and how the code line maps to the hardware animation—scrolling strictly internally.</li>
-          <li><strong>Full-Size Tabbed Visuals (Right):</strong> Switch freely between full-screen <em>VectorMation</em>, <em>memory_graph</em>, <em>Split View</em>, <em>VizTracer Frames</em>, and <em>Perfetto UI</em>.</li>
+          <li><strong>Code &amp; Visual Explainer (Left):</strong> Shows the Script Primer, active function calls, Stack/Heap lookups, and how each line maps to the animation—scrolling strictly internally.</li>
+          <li><strong>VectorMation + Stack/Heap Flow (Right):</strong> Shows the specialized OS/hardware subsystem diagram on top and live Stack &amp; Heap variable data flow underneath on every single step.</li>
+          <li><strong>memory_graph &amp; Full Explorer:</strong> Displays the full Call Stack, Loaded Modules, and Heap references with click-and-drag panning, Fit/1:1 scaling, and click-to-inspect for 100% of every variable and array.</li>
         </ol>
       </div>
     </div>
