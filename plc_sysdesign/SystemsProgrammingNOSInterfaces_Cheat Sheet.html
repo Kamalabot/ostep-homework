@@ -1,0 +1,1462 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="UTF-8">
+<title>Systems Programming &amp; OS Interfaces Cheat Sheet</title>
+<style>
+    @page { size: 210mm 297mm; margin: 0; }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    html { background-color: #ffffff; }
+    @media (prefers-color-scheme: dark) {
+        html { background-color: #1f1f1f; }
+    }
+    body {
+        padding: 24px 0;
+        margin: 0 auto;
+        max-width: 1160px !important;
+        border: none !important;
+        background: transparent !important;
+        font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+        font-size: 11pt;
+        line-height: 1.5;
+        color: #1e293b;
+    }
+    .page {
+        width: 210mm;
+        height: 297mm;
+        margin: 0 auto 12px auto;
+        padding: 18mm 18mm 12mm 18mm;
+        background-color: #ffffff;
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        position: relative;
+        overflow: hidden;
+    }
+    @media screen and (max-width: 600px) {
+        body {
+            padding: 16px 0;
+        }
+        .page {
+            width: 100%;
+            margin: 0 auto 8px auto;
+            border: none;
+            padding: 12px 20px;
+        }
+    }
+    .page-content {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow: hidden;
+    }
+    .page-content > * + * {
+        margin-top: 20px;
+    }
+    .page-content > :is(h1, h2, h3, h4) + * {
+        margin-top: 8px;
+    }
+    .page-footer {
+        flex-shrink: 0;
+        margin-top: auto;
+        padding-top: 4mm;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 8.5pt;
+        color: #64748b;
+        border-top: 1px solid #e2e8f0;
+    }
+    @media print {
+        *, *::before, *::after {
+            box-shadow: none !important;
+            text-shadow: none !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        body { padding: 0; background: none; }
+        .page {
+            margin: 0;
+            border: none;
+            break-after: page;
+            page-break-after: always;
+        }
+        .page:last-child { break-after: auto; page-break-after: auto; }
+    }
+    [contenteditable]:focus { outline: none; }
+
+    /* Document Typography & Print Design */
+    .title-block {
+        border-bottom: 2px solid #0f172a;
+        padding-bottom: 12px;
+        margin-bottom: 16px;
+    }
+    .title-kicker {
+        font-size: 9.5pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #0369a1;
+        margin: 0 0 4px 0;
+    }
+    h1 {
+        font-size: 20pt;
+        line-height: 1.2;
+        color: #0f172a;
+        margin: 0 0 6px 0;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+    }
+    .subtitle {
+        font-size: 10.5pt;
+        color: #475569;
+        margin: 0;
+    }
+    h2 {
+        font-size: 14pt;
+        line-height: 1.25;
+        color: #0f172a;
+        border-bottom: 1.5px solid #cbd5e1;
+        padding-bottom: 4px;
+        margin: 22px 0 8px 0;
+        font-weight: 700;
+    }
+    h3 {
+        font-size: 11.5pt;
+        line-height: 1.3;
+        color: #0369a1;
+        margin: 14px 0 6px 0;
+        font-weight: 700;
+    }
+    p {
+        margin: 0 0 10px 0;
+    }
+    ul, ol {
+        margin: 6px 0 12px 0;
+        padding-left: 20px;
+    }
+    li {
+        margin-bottom: 5px;
+    }
+    code {
+        font-family: 'Cascadia Code', 'Consolas', 'Courier New', monospace;
+        font-size: 9.5pt;
+        background-color: #f1f5f9;
+        color: #0f172a;
+        padding: 1px 4px;
+        border-radius: 2px;
+    }
+    pre {
+        font-family: 'Cascadia Code', 'Consolas', 'Courier New', monospace;
+        font-size: 9.5pt;
+        line-height: 1.4;
+        background-color: #f8fafc;
+        border: 1px solid #cbd5e1;
+        border-left: 3px solid #0369a1;
+        padding: 10px 12px;
+        margin: 10px 0 14px 0;
+        white-space: pre-wrap;
+        overflow-wrap: break-word;
+        color: #0f172a;
+    }
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 10px 0 16px 0;
+        font-size: 9.5pt;
+        line-height: 1.4;
+        table-layout: fixed;
+    }
+    thead th {
+        background-color: #0f172a;
+        color: #ffffff;
+        text-align: left;
+        padding: 7px 8px;
+        font-weight: 600;
+        border: 1px solid #0f172a;
+        overflow-wrap: break-word;
+    }
+    tbody td {
+        padding: 6px 8px;
+        border: 1px solid #cbd5e1;
+        vertical-align: top;
+        overflow-wrap: break-word;
+    }
+    tbody tr:nth-child(even) {
+        background-color: #f8fafc;
+    }
+    .callout {
+        background-color: #f0f9ff;
+        border: 1px solid #bae6fd;
+        border-left: 4px solid #0369a1;
+        padding: 10px 14px;
+        margin: 12px 0;
+        font-size: 10pt;
+    }
+    .callout strong {
+        color: #0c4a6e;
+    }
+    code[title] {
+        border-bottom: 1px dotted #0369a1;
+        cursor: help;
+    }
+    @media print {
+        code[title] {
+            border-bottom: none;
+        }
+    }
+</style>
+<style data-bard-injected="true">
+@media screen {
+    html {
+        background-color: #ffffff;
+    }
+    body {
+        padding: 8px 0 24px 0;
+    }
+}
+@media screen and (prefers-color-scheme: dark) {
+    html {
+        background-color: #1f1f1f;
+    }
+}
+@media screen and (max-width: 600px) {
+    body {
+        padding: 4px 0 16px 0;
+        margin: 0 auto;
+    }
+}
+</style></head>
+<body>
+<div contenteditable="true">
+<section class="page">
+  <div class="page-content">
+
+    <header class="title-block">
+      <p class="title-kicker">Systems Engineering Field Reference</p>
+      <h1>Systems Programming &amp; OS Interfaces</h1>
+      <p class="subtitle">Syscalls, User-Space Runtimes, Virtual Memory Mechanics, and Cross-Language ABI Execution (C, C++, Rust, Python, JavaScript)</p>
+    </header>
+
+    <p>Every program—whether a 40-line C utility, a Rust async server, a Python data script, or a Node.js API—ultimately relies on the operating system kernel to touch hardware, allocate raw memory pages, schedule threads, or move bytes over a network. This reference maps the boundary between user-space libraries and kernel syscalls, explains what happens to physical and virtual memory underneath, and details how five major programming languages cross that boundary on both POSIX/Linux and Windows.</p>
+
+    <h2>0. Core Systems Jargon Demystified (Read First)</h2>
+    <p>Systems documentation compresses entire operating-system mechanics into a few dense verbs. Use this plain-English glossary as your mental decoder before diving into the tables and syscalls below.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 24%;">Term / Phrase</th>
+          <th style="width: 38%;">Plain-English Meaning</th>
+          <th style="width: 38%;">What Actually Happens in the OS</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Blocking vs. Polling</strong></td>
+          <td><em>Blocking</em> means going to sleep until an event happens; <em>polling</em> means repeatedly asking &#34;are we there yet?&#34;</td>
+          <td>A blocking call (e.g., <code>waitpid</code>, <code>read</code>) tells the kernel scheduler to park your thread off the CPU until data or an exit signal arrives. Polling (<code>WNOHANG</code> / <code>O_NONBLOCK</code>) returns immediately with &#34;not ready yet.&#34;</td>
+        </tr>
+        <tr>
+          <td><strong>Kernel Task Struct</strong></td>
+          <td>The OS kernel&#39;s internal &#34;ID card&#34; for a process or thread.</td>
+          <td>In Linux, every process is a C struct (<code>task_struct</code>) in kernel RAM holding its PID, exit code, open files, and memory map.</td>
+        </tr>
+        <tr>
+          <td><strong>Zombie Process &amp; Reaping</strong></td>
+          <td>A finished child process whose exit code hasn&#39;t been collected yet (<em>zombie</em>); collecting it is called <em>reaping</em>.</td>
+          <td>When a child exits, the kernel frees its RAM but keeps its tiny <code>task_struct</code> alive just to hold the exit code. Calling <code>waitpid()</code> reads that code and lets the kernel delete (&#34;reap&#34;) the leftover entry.</td>
+        </tr>
+        <tr>
+          <td><strong>Flushing <code>stdio</code> Buffers</strong></td>
+          <td>Pushing unsent text out of your program&#39;s temporary RAM staging area to the OS.</td>
+          <td><code>printf()</code> stores characters in a user-space buffer to avoid slow syscalls. <code>exit()</code> flushes that buffer (writing it out) before quitting; <code>_exit()</code> skips the flush and discards anything still waiting in RAM.</td>
+        </tr>
+        <tr>
+          <td><strong>Trapping Immediately</strong></td>
+          <td>Executing a CPU instruction that jumps straight into the kernel right now.</td>
+          <td><code>_exit()</code> executes the hardware <code>syscall</code> trap immediately without running C cleanup handlers or C++ destructors—vital in a <code>fork()</code> child so it doesn&#39;t double-flush the parent&#39;s buffers.</td>
+        </tr>
+        <tr>
+          <td><strong>Unmapping Virtual Memory Regions</strong></td>
+          <td>Erasing a process&#39;s private address-book entries and returning its RAM to the OS.</td>
+          <td>The kernel tears down the process&#39;s page tables so its heap, stack, and mapped files are no longer valid addresses, freeing the underlying physical RAM frames for other programs.</td>
+        </tr>
+        <tr>
+          <td><strong>Closing Open Descriptors</strong></td>
+          <td>Hanging up every open file, pipe, and network socket the process was using.</td>
+          <td>The kernel walks the process&#39;s descriptor table, decrements reference counts on each open file/socket, and sends TCP <code>FIN</code> or pipe <code>EOF</code> notifications to anyone on the other end.</td>
+        </tr>
+        <tr>
+          <td><strong>Ring 0 vs. Ring 3</strong></td>
+          <td>Hardware privilege levels enforced by the CPU (0 = full control, 3 = sandboxed).</td>
+          <td>Intel x86 defined 4 concentric rings (0–3). Modern OSes use only <strong>Ring 0</strong> (kernel) and <strong>Ring 3</strong> (user apps) for portability and simplicity.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>1. The Execution Boundary: User Space, Libc, and the Kernel</h2>
+
+    <p>Modern CPUs enforce hardware privilege levels (commonly called <strong>Ring 3</strong> for unprivileged user space and <strong>Ring 0</strong> for the privileged kernel). User-space code cannot directly write to disk controllers, modify page tables, or inspect another process&#39;s RAM. Whenever a program needs a privileged service, it must execute a controlled trap into the kernel called a <strong>system call (syscall)</strong>.</p>
+
+    <pre>┌─────────────────────────────────────────────────────────────────────────┐
+│  APPLICATION CODE    C / C++ / Rust / Python / JavaScript               │
+├─────────────────────────────────────────────────────────────────────────┤
+│  LANGUAGE RUNTIME    CPython (GIL + C-API) │ V8 + libuv │ Rust std      │
+├─────────────────────────────────────────────────────────────────────────┤
+│  SYSTEM LIBRARY      glibc / musl (POSIX)  │ kernel32.dll / ntdll.dll   │
+│  (User Space)        Buffers I/O, manages malloc arenas, sets errno     │
+├──────────────────────▼── CPU TRAP (syscall / sysenter) ──▼──────────────┤
+│  OS KERNEL (Ring 0)  VFS, Page Allocator, Scheduler, TCP/IP Stack       │
+└─────────────────────────────────────────────────────────────────────────┘</pre>
+
+    <h3 id="reg-lookup">What Are CPU Registers? (x86-64 Quick Lookup)</h3>
+    <p>Before diving into syscalls and ABIs, it helps to know what <strong>registers</strong> are. A CPU register is a tiny, 64-bit storage slot built directly into the processor core itself—taking under 1 nanosecond to read or write (roughly 100× faster than RAM). Because syscalls cannot rely on high-level language variables, the CPU and operating system agree on a fixed convention for which register carries each piece of data. <em>Tip: hover over any dotted register or function name in this document for an instant summary.</em></p>
+
+    <h3 id="reg-lookup">What Are CPU Registers? (x86-64 Quick Lookup &amp; Mnemonics)</h3><p>Before diving into syscalls and ABIs, it helps to know what <strong>registers</strong> are. A CPU register is a tiny, 64-bit storage slot built directly into the processor core itself—taking under 1 nanosecond to read or write (roughly 100× faster than RAM). The cryptic 3-letter names actually come from 1970s Intel 8086 mnemonics: the leading <strong><code>r</code></strong> simply means <strong>64-bit Register</strong> (evolved from 16-bit <code>ax</code> → 32-bit <code>eax</code> → 64-bit <code>rax</code>), while the middle letters tell you the register&#39;s original job. <em>Tip: hover over any dotted register or function name for an instant summary.</em></p><table>
+      <thead>
+        <tr>
+          <th style="width: 18%;">Register (64-bit)</th>
+          <th style="width: 24%;">Primary Role</th>
+          <th style="width: 28%;">Linux x86-64 Syscall Role</th>
+    
+    
+
+    </tr></thead></table><table>
+      <thead>
+        <tr>
+          <th style="width: 15%;">Register</th>
+          <th style="width: 27%;">Mnemonic (Why Those Letters?)</th>
+          <th style="width: 28%;">Linux x86-64 Syscall Role</th>
+          <th style="width: 30%;">Windows x64 / General Note</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code title="Accumulator Register: holds the syscall ID before trapping and the return value (or -errno) afterward.">rax</code></td>
+          <td><strong>A</strong> = <strong>A</strong>ccumulator (<code>x</code> = 16-bit pair)</td>
+          <td><strong>Syscall Number</strong> (in) &amp; <strong>Return Value</strong> (out)</td>
+          <td>Holds function return values on both Linux &amp; Windows.</td>
+        </tr>
+        <tr>
+          <td><code title="Destination Index: 1st integer/pointer argument in Linux C calls and syscalls (e.g., fd or path).">rdi</code></td>
+          <td><strong>DI</strong> = <strong>D</strong>estination <strong>I</strong>ndex</td>
+          <td><strong>Arg 1</strong> (e.g., <code>fd</code>, <code>addr</code>, <code>pid</code>)</td>
+          <td>Callee-saved on Windows; caller-saved on Linux.</td>
+        </tr>
+        <tr>
+          <td><code title="Source Index: 2nd integer/pointer argument in Linux C calls and syscalls (e.g., buffer pointer).">rsi</code></td>
+          <td><strong>SI</strong> = <strong>S</strong>ource <strong>I</strong>ndex</td>
+          <td><strong>Arg 2</strong> (e.g., <code>buf</code>, <code>length</code>, <code>argv</code>)</td>
+          <td>Callee-saved on Windows; caller-saved on Linux.</td>
+        </tr>
+        <tr>
+          <td><code title="Data Register: 3rd argument on Linux, 2nd argument on Windows x64.">rdx</code></td>
+          <td><strong>D</strong> = <strong>D</strong>ata Register</td>
+          <td><strong>Arg 3</strong> (e.g., <code>count</code>, <code>prot</code>, <code>envp</code>)</td>
+          <td>Carries 2nd integer/pointer argument on Windows x64.</td>
+        </tr>
+        <tr>
+          <td><code title="Counter Register: 4th C argument on Linux, 1st argument on Windows. Clobbered by CPU syscall instruction.">rcx</code></td>
+          <td><strong>C</strong> = <strong>C</strong>ounter (loop counts)</td>
+          <td><em>Clobbered by CPU</em> (saves return <code>rip</code>)</td>
+          <td>Carries 1st integer/pointer argument on Windows x64.</td>
+        </tr>
+        <tr>
+          <td><code title="Extended Register 10: replaces rcx as the 4th argument specifically for Linux syscalls.">r10</code></td>
+          <td><strong>10</strong> = Numbered 64-bit extension</td>
+          <td><strong>Arg 4</strong> (<code>libc</code> copies <code>rcx → r10</code>)</td>
+          <td>Scratch register in normal user-space C calls.</td>
+        </tr>
+        <tr>
+          <td><code title="Extended Registers 8 &amp; 9: 5th and 6th arguments on Linux; 3rd and 4th arguments on Windows x64.">r8</code>, <code title="Extended Register 9: 6th argument on Linux; 4th argument on Windows x64.">r9</code></td>
+          <td><strong>8, 9</strong> = Numbered 64-bit extensions</td>
+          <td><strong>Arg 5 &amp; Arg 6</strong> (e.g., <code>fd</code> &amp; <code>offset</code> in <code>mmap</code>)</td>
+          <td>Carry 3rd &amp; 4th arguments on Windows x64.</td>
+        </tr>
+        <tr>
+          <td><code title="Stack Pointer: always points to the top of the current thread&#39;s call stack (must be 16-byte aligned before call).">rsp</code>, <code title="Base Pointer: optional frame pointer marking the base of the current function&#39;s stack frame.">rbp</code></td>
+          <td><strong>SP</strong> = <strong>S</strong>tack <strong>P</strong>ointer; <strong>BP</strong> = <strong>B</strong>ase <strong>P</strong>ointer</td>
+          <td>Preserved across syscalls; kernel swaps to kernel stack</td>
+          <td><code>rsp</code> tracks top of stack; <code>rbp</code> anchors stack frames.</td>
+        </tr>
+        <tr>
+          <td><code title="Instruction Pointer: holds the memory address of the next CPU machine instruction to execute.">rip</code></td>
+          <td><strong>IP</strong> = <strong>I</strong>nstruction <strong>P</strong>ointer</td>
+          <td>Saved into <code>rcx</code> on <code>syscall</code>; restored on <code>sysret</code></td>
+          <td>Cannot be written directly; changed via jumps, calls, or traps.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>How a Syscall Actually Executes</h3>
+    <p>On x86-64 Linux (System V AMD64 ABI), a syscall does not push arguments onto the stack like a regular C function call. Instead, the C wrapper loads a numeric <strong>syscall ID</strong> into register <code title="Accumulator Register: holds syscall ID on entry and return value / -errno on exit.">rax</code> (for example, <code>1</code> for <code title="POSIX write(fd, buf, count): transfers bytes from user buffer to kernel Page Cache.">write</code>, <code>9</code> for <code title="POSIX mmap(): maps raw virtual memory pages or files into process address space.">mmap</code>) and places up to six arguments into <code title="1st syscall argument register.">rdi</code>, <code title="2nd syscall argument register.">rsi</code>, <code title="3rd syscall argument register.">rdx</code>, <code title="4th syscall argument register (replaces rcx).">r10</code>, <code title="5th syscall argument register.">r8</code>, and <code title="6th syscall argument register.">r9</code>. It then executes the CPU <code>syscall</code> instruction.</p>
+
+    <p>The CPU saves the user instruction pointer (<code title="Instruction Pointer: address of next instruction to execute.">rip</code>), switches to Ring 0, swaps to the kernel stack, and jumps to the kernel&#39;s syscall dispatch table. When finished, the kernel places the return value (or a negative error code like <code>-ENOENT</code>) into <code title="Accumulator Register: holds return value or negative errno.">rax</code> and executes <code>sysret</code>. The C library wrapper checks for a negative return, stores the positive error code in thread-local <code>errno</code>, and returns <code>-1</code> to your program. On Windows, user code calls documented Win32 APIs in <code>kernel32.dll</code>, which forward into <code>ntdll.dll</code> to execute the <code>syscall</code> instruction into <code>ntoskrnl.exe</code>, reporting errors via thread-local <code>GetLastError()</code>.</p>
+
+    <h2>2. Process Lifecycle &amp; Execution</h2>
+
+    <h3>Memory Mechanics: Copy-on-Write (COW) &amp; Multithreaded Fork Hazards</h3>
+    <p>When a 4 GB parent process calls <code>fork()</code> on Linux, the kernel does <em>not</em> copy 4 GB of RAM. Instead, it copies only the parent&#39;s <strong>page tables</strong> and marks every writable memory page as <strong>read-only</strong> in both parent and child. If either process attempts to write to a shared page, the CPU triggers a page fault; the kernel intercepts the fault, allocates a new 4 KB physical frame, copies that single page, and updates the writer&#39;s page table. If the child immediately calls <code>execve()</code>, almost zero physical memory is ever copied.</p>
+
+    <div class="callout">
+      <strong>Critical Systems Trap — Multithreaded <code>fork()</code>:</strong> When a process with multiple active threads calls <code>fork()</code>, <em>only the calling thread</em> survives in the child. Any mutex held by another thread (including internal locks inside <code>malloc()</code>) remains permanently locked in the child. Between <code>fork()</code> and <code>execve()</code>, you may only call <strong>async-signal-safe</strong> functions—never allocate memory, log with <code>printf</code>, or construct C++ objects.
+    </div>
+
+    <h2>3. Memory Management &amp; Virtual Address Space</h2>
+
+    <p>Every process operates inside an illusion called <strong>virtual memory</strong>. Your pointers do not hold physical RAM addresses; they hold virtual addresses translated on every memory access by the CPU&#39;s <strong>Memory Management Unit (MMU)</strong> using multi-level page tables cached in the <strong>TLB (Translation Lookaside Buffer)</strong>.</p>
+
+    <pre>High Addresses  ┌────────────────────────────────────────────────────────┐
+                │  Kernel Space (Inaccessible from Ring 3)               │
+                ├────────────────────────────────────────────────────────┤
+                │  Stack  (Grows downward ↓ — local vars, return addrs)  │
+                │    ... unmapped guard pages ...                        │
+                │  Memory-Mapped Region (mmap, shared libs .so/.dll)     │
+                │    ... unmapped virtual space ...                      │
+                │  Heap   (Grows upward ↑ — malloc / brk / arenas)       │
+                │  BSS    (Zero-initialized globals &amp; statics)           │
+                │  Data   (Initialized globals &amp; statics)                │
+Low Addresses   │  Text   (Read-only executable machine code)            │
+                └────────────────────────────────────────────────────────┘</pre>
+
+    <h3>OS Memory Syscalls vs. User-Space Allocators</h3>
+    <p>The kernel only hands out memory in coarse, page-aligned chunks (typically <strong>4 KB</strong> on x86-64, or 2 MB / 1 GB for Huge Pages). Calling a syscall every time you need a 24-byte struct would destroy performance. Therefore, user-space allocators (<code>malloc</code> in glibc <code>ptmalloc</code>, <code>jemalloc</code>, <code>mimalloc</code>, or Windows <code>HeapAlloc</code>) request large slabs from the OS and slice them into small, aligned blocks in user space.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 21%;">POSIX / Linux</th>
+          <th style="width: 21%;">Windows (Win32)</th>
+          <th style="width: 30%;">Key Purpose</th>
+          <th style="width: 28%;">Memory Interaction</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code title="fork(): clones the calling process using Copy-on-Write page tables; returns 0 in child, child PID in parent.">fork()</code> / <code title="clone(): Linux low-level syscall underlying both fork() and pthread_create().">clone()</code></td>
+          <td><em>No direct equivalent</em></td>
+          <td>Clones the calling process into a new child process with its own PID.</td>
+          <td>Duplicates page tables using <strong>Copy-on-Write (COW)</strong>; physical RAM is shared until written.</td>
+        </tr>
+        <tr>
+          <td><code title="execve(): replaces current process image with a new ELF binary; never returns on success.">execve()</code> / <code title="execvp(): libc wrapper over execve() that searches PATH for the executable.">execvp()</code></td>
+          <td><code title="CreateProcessW(): Win32 API that creates a new process and loads its executable in one step.">CreateProcessW()</code> (combined)</td>
+          <td>Replaces the current process image with a new executable binary from disk.</td>
+          <td>Destroys old heap/stack/text mappings; maps new ELF/PE sections and fresh stack.</td>
+        </tr>
+        <tr>
+          <td><code title="posix_spawn(): thread-safe way to spawn a child executable without a full fork().">posix_spawn()</code></td>
+          <td><code title="CreateProcessW(): Win32 API to launch a new process directly.">CreateProcessW()</code></td>
+          <td>Spawns a new program directly without manually calling <code>fork</code> + <code>exec</code>.</td>
+          <td>Avoids duplicating large parent page tables; safe inside multithreaded apps.</td>
+        </tr>
+        <tr>
+          <td><code title="waitpid(): blocks until a child exits, writes status bitmask, and reaps the zombie process.">waitpid()</code></td>
+          <td><code title="WaitForSingleObject(): Win32 API to wait on a process, thread, or event handle.">WaitForSingleObject()</code></td>
+          <td>Blocks (or polls) until a child exits and retrieves its exit status.</td>
+          <td>Reaps the child&#39;s kernel task struct, preventing zombie processes.</td>
+        </tr>
+        <tr>
+          <td><code title="_exit(): terminates process immediately via kernel trap without flushing stdio buffers.">_exit()</code> vs <code title="exit(): flushes C stdio buffers and runs atexit() handlers before terminating.">exit()</code></td>
+          <td><code title="TerminateProcess(): forcefully ends a Windows process.">TerminateProcess()</code> / <code title="ExitProcess(): cleanly ends the calling Windows process.">ExitProcess()</code></td>
+          <td>Terminates execution. <code>exit()</code> flushes stdio buffers; <code>_exit()</code> traps immediately.</td>
+          <td>Kernel unmaps all virtual memory regions and closes all open descriptors.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Demand Paging, Page Faults, and Alignment</h3>
+    <ul>
+      <li><strong>Minor vs. Major Page Faults:</strong> When <code>mmap()</code> or <code>VirtualAlloc()</code> returns a pointer, the kernel usually only records a virtual address range. The first time your code writes to that address, a <strong>minor page fault</strong> occurs: the kernel allocates a zeroed 4 KB physical frame and updates the page table. A <strong>major page fault</strong> occurs when the page must be fetched from disk (swap or a memory-mapped file), stalling execution for milliseconds.</li>
+      <li><strong>Alignment &amp; Padding:</strong> CPUs fetch memory in aligned words and <strong>64-byte cache lines</strong>. Allocators return pointers aligned to 16 bytes on 64-bit systems so SIMD instructions (SSE/AVX) do not fault. Structs in C/C++/Rust insert invisible padding bytes between fields to maintain natural alignment.</li>
+    </ul>
+
+    <h2>4. File Systems, Descriptors, and Zero-Copy I/O</h2>
+
+    <p>In POSIX, &#34;everything is a file&#34;—regular files, directories, pipes, sockets, and hardware devices are all represented by a small non-negative integer called a <strong>file descriptor (<code>fd</code>)</strong> (<code>0</code> = stdin, <code>1</code> = stdout, <code>2</code> = stderr). Windows uses opaque kernel pointers called <strong><code>HANDLE</code>s</strong>. Internally, each process owns a descriptor table pointing to kernel-wide open file descriptions that track the current byte offset and access mode.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 21%;">POSIX / Linux</th>
+          <th style="width: 21%;">Windows (Win32)</th>
+          <th style="width: 30%;">Key Purpose</th>
+          <th style="width: 28%;">Memory &amp; Kernel Behavior</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code title="mmap(): reserves virtual memory pages or maps a file directly into address space.">mmap()</code> / <code title="munmap(): unmaps a virtual memory region and releases its page-table entries.">munmap()</code></td>
+          <td><code title="VirtualAlloc(): Win32 API to reserve or commit raw virtual memory pages.">VirtualAlloc()</code> / <code title="VirtualFree(): Win32 API to decommit or release virtual memory pages.">VirtualFree()</code></td>
+          <td>Reserves/commits raw virtual memory pages or maps files into address space.</td>
+          <td>Demand-paged: physical RAM frames are often not assigned until first touch (minor page fault).</td>
+        </tr>
+        <tr>
+          <td><code title="mprotect(): changes hardware R/W/X permissions on page-aligned virtual memory.">mprotect()</code></td>
+          <td><code title="VirtualProtect(): Win32 API to change page protection flags (e.g., PAGE_READONLY).">VirtualProtect()</code></td>
+          <td>Changes page permissions (<code>PROT_READ</code>, <code>PROT_WRITE</code>, <code>PROT_EXEC</code>).</td>
+          <td>Essential for JIT compilers (W^X enforcement) and stack overflow guard pages.</td>
+        </tr>
+        <tr>
+          <td><code title="madvise(): gives the kernel paging hints (e.g., MADV_DONTNEED to free physical RAM).">madvise()</code></td>
+          <td><code>PrefetchVirtualMemory()</code> / <code>DiscardVirtualMemory()</code></td>
+          <td>Hints to the kernel about access patterns (sequential, random, freeable).</td>
+          <td><code>MADV_DONTNEED</code> lets allocators return unused physical RAM to the OS without unmapping.</td>
+        </tr>
+        <tr>
+          <td><code>fsync()</code> / <code>fdatasync()</code></td>
+          <td><code>FlushFileBuffers()</code></td>
+          <td>Forces dirty kernel page-cache blocks onto physical non-volatile storage.</td>
+          <td>Critical for database ACID durability; without it, <code>write()</code> only hits volatile RAM.</td>
+        </tr>
+        <tr>
+          <td><code>dup2()</code> / <code>fcntl()</code></td>
+          <td><code>DuplicateHandle()</code></td>
+          <td>Duplicates descriptors (used for shell redirection) or toggles flags like <code>O_NONBLOCK</code>.</td>
+          <td>Multiple FDs share the same underlying kernel file offset.</td>
+        </tr>
+        <tr>
+          <td><code>sendfile()</code> / <code>splice()</code></td>
+          <td><code>TransmitFile()</code></td>
+          <td><strong>Zero-Copy I/O:</strong> Moves data directly from a file descriptor to a socket inside the kernel.</td>
+          <td>Eliminates two CPU memory copies (kernel → user → kernel) and keeps CPU caches clean.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Buffered I/O vs. Page Cache vs. Zero-Copy</h3>
+    <p>Standard library calls like C&#39;s <code>fwrite()</code> or Python&#39;s <code>file.write()</code> write into a <strong>user-space buffer</strong> first, issuing a single <code>write()</code> syscall only when the buffer fills or flushes. Even after <code>write()</code> returns, the data normally sits in the kernel&#39;s <strong>Page Cache</strong> in RAM—the OS flushes it to SSD/NVMe asynchronously in the background. For high-throughput servers (like Nginx or Kafka), calling <code>read()</code> then <code>write()</code> copies bytes four times (Disk → Page Cache → User Buffer → Socket Buffer → NIC). Using <code>sendfile()</code> or <code>mmap()</code> removes the user-space bounce entirely.</p>
+
+    <h2>5. Concurrency, Synchronization &amp; IPC</h2>
+
+    <p>Threads within the same process share a single virtual address space (same heap, globals, and open FDs) while each thread gets its own private <strong>stack</strong> and CPU register set. Separate processes do not share memory by default and must communicate via <strong>Inter-Process Communication (IPC)</strong>.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 21%;">POSIX / Linux</th>
+          <th style="width: 21%;">Windows (Win32)</th>
+          <th style="width: 30%;">Key Purpose</th>
+          <th style="width: 28%;">Memory &amp; Performance Profile</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>pthread_create()</code> (via <code>clone</code>)</td>
+          <td><code>CreateThread()</code></td>
+          <td>Spawns a kernel-scheduled OS thread.</td>
+          <td>Allocates a thread stack (typically 1–8 MB virtual) and kernel task struct.</td>
+        </tr>
+        <tr>
+          <td><code>futex()</code></td>
+          <td><code>WaitOnAddress()</code> / <code>SRWLOCK</code></td>
+          <td>Fast user-space mutex/synchronization primitive.</td>
+          <td><strong>Uncontended path stays in Ring 3</strong> via atomic CAS; traps to kernel only on contention.</td>
+        </tr>
+        <tr>
+          <td><code>pipe()</code> / <code>pipe2()</code></td>
+          <td><code>CreatePipe()</code> / Named Pipes</td>
+          <td>Unidirectional byte stream between processes (e.g., shell <code>cmd1 | cmd2</code>).</td>
+          <td>Backed by a fixed-size kernel ring buffer (default 64 KB on Linux).</td>
+        </tr>
+        <tr>
+          <td><code>shm_open()</code> + <code>mmap()</code></td>
+          <td><code>CreateFileMappingW()</code></td>
+          <td>Shared memory region mapped into two or more processes simultaneously.</td>
+          <td>Fastest IPC: zero kernel copies after setup; requires explicit atomic/mutex sync.</td>
+        </tr>
+        <tr>
+          <td><code>eventfd()</code> / Signals</td>
+          <td><code>CreateEventW()</code></td>
+          <td>Lightweight cross-thread or cross-process wake-up notifications.</td>
+          <td>Minimal state (64-bit counter in <code>eventfd</code>); integrates directly with <code>epoll</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Hardware Reality: Cache Lines, Atomics, and False Sharing</h3>
+    <p>CPU cores do not read individual bytes from RAM; they pull <strong>64-byte cache lines</strong> into private L1/L2 caches kept coherent via hardware protocols (MESI/MOESI). If Thread A increments <code>counter_a</code> and Thread B increments <code>counter_b</code>—and both variables sit inside the same 64-byte cache line—the cores constantly invalidate each other&#39;s cache line, causing massive slowdowns known as <strong>false sharing</strong>. Systems code prevents this by aligning hot per-thread variables to 64-byte boundaries (<code>alignas(64)</code> in C++/C, <code>#[repr(align(64))]</code> in Rust).</p>
+
+    <h2>6. Networking &amp; Asynchronous I/O Multiplexing</h2>
+
+    <p>A network socket is simply a file descriptor attached to the kernel&#39;s TCP/IP stack, backed by kernel-managed send and receive ring buffers (<code>sk_buff</code> on Linux). Spawning one OS thread per network connection scales poorly past a few thousand connections due to stack memory and context-switching overhead. High-performance servers instead set sockets to <strong>non-blocking mode</strong> and multiplex thousands of connections on a handful of threads.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 22%;">Mechanism</th>
+          <th style="width: 18%;">Platform</th>
+          <th style="width: 24%;">Model</th>
+          <th style="width: 36%;">How It Works &amp; Scalability</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>select()</code> / <code>poll()</code></td>
+          <td>POSIX &amp; Windows</td>
+          <td>Readiness (O(N) scan)</td>
+          <td>Passes the entire FD array to the kernel on every call; degrades past ~1,000 FDs.</td>
+        </tr>
+        <tr>
+          <td><code>epoll</code> / <code>kqueue</code></td>
+          <td>Linux / BSD &amp; macOS</td>
+          <td>Readiness (O(1) active)</td>
+          <td>Kernel maintains an interest tree; returns only FDs that have data ready to read/write.</td>
+        </tr>
+        <tr>
+          <td><strong>IOCP</strong> (I/O Completion Ports)</td>
+          <td>Windows</td>
+          <td>Completion (Proactor)</td>
+          <td>You submit async I/O buffers; the kernel performs the copy and notifies you when done.</td>
+        </tr>
+        <tr>
+          <td><code>io_uring</code></td>
+          <td>Modern Linux (5.1+)</td>
+          <td>Completion (Shared Ring)</td>
+          <td>User space and kernel share lock-free Submission &amp; Completion ring buffers—<strong>amortizes syscalls to near zero</strong>.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>7. Cross-Language Deep Dive: Crossing the OS Boundary</h2>
+
+    <p>Every language must eventually speak the operating system&#39;s C ABI (<code>libc</code> on POSIX, Win32/<code>ntdll</code> on Windows). What separates these five languages is <strong>how much runtime machinery sits between your code and the syscall</strong>, how memory is owned across that boundary, and how concurrency is scheduled.</p>
+
+    <div class="callout">
+      <strong>Why C Defines the Platform ABI:</strong> Calling <code>read(fd, buf, len)</code> on Linux or <code>VirtualAlloc(...)</code> on Windows from C requires <strong>zero translation, zero runtime initialization, and zero hidden allocations</strong> because the Linux kernel (<code>ntoskrnl.exe</code> on Windows) is implemented directly in C (with tiny assembly stubs for the CPU trap). The operating system&#39;s calling conventions (System V AMD64 on Linux/macOS, Microsoft x64 on Windows), struct field alignment, null-terminated strings, and unmangled symbol names <em>are</em> C&#39;s binary layout. Every other language must either adopt C&#39;s ABI directly or build a Foreign Function Interface (FFI) bridge to translate its own data types into C&#39;s memory layout.
+    </div>
+
+    <h3>What an ABI Actually Specifies</h3>
+    <ul>
+      <li><strong>Register Calling Convention:</strong> Exactly which CPU registers carry arguments (e.g., <code>rcx, rdx, r8, r9</code> on Windows x64; <code>rdi, rsi, rdx, rcx, r8, r9</code> on Linux x64) and which register holds the return value (<code>rax</code>).</li>
+      <li><strong>Stack Frame &amp; Shadow Space:</strong> Who cleans up the stack (caller vs. callee), 16-byte stack alignment before <code>call</code>, and Windows&#39;s mandatory 32-byte &#34;shadow space&#34; reserved for callee spills.</li>
+      <li><strong>Struct Layout &amp; Symbol Names:</strong> Exact byte offsets, padding rules, and flat symbol names (<code>VirtualAlloc</code>, <code>read</code>) without language-specific name mangling.</li>
+    </ul>
+
+    <h3>Assembly &amp; Struct Preparation Before a Syscall</h3>
+    <p>When your C code calls a POSIX function, the compiler and <code>libc</code> prepare CPU registers and memory-aligned structs according to the <strong>System V AMD64 ABI</strong> (user-space calls) and the <strong>Linux x86-64 Syscall ABI</strong> (kernel traps). Notice that structs are never pushed wholesale into registers for syscalls—instead, their memory address (a 64-bit pointer) is loaded into a register so the kernel can safely read or write them via <code>copy_from_user()</code> / <code>copy_to_user()</code>.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 18%;">Preparation Stage</th>
+          <th style="width: 24%;">CPU Registers / Memory</th>
+          <th style="width: 28%;">Struct / Data Layout Rule</th>
+          <th style="width: 30%;">Example Assembly Setup (x86-64 Linux)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>1. User-Space Call (C → libc)</strong></td>
+          <td>Args 1–6: <code>rdi, rsi, rdx, rcx, r8, r9</code>; Return: <code>rax</code></td>
+          <td>Stack pointer <code>rsp</code> aligned to 16 bytes before <code>call</code>.</td>
+          <td><code>mov edi, fd</code>; <code>lea rsi, [buf]</code>; <code>mov edx, 64</code>; <code>call read@PLT</code></td>
+        </tr>
+        <tr>
+          <td><strong>2. Struct Allocation (Stack/Heap)</strong></td>
+          <td>Pointer passed in arg register (e.g., <code>rsi</code> or <code>rdx</code>)</td>
+          <td>Fields padded to natural alignment (e.g., <code>struct stat</code> = 144 bytes; <code>struct epoll_event</code> = 12 bytes packed on x86-64).</td>
+          <td><code>sub rsp, 144</code>; <code>lea rsi, [rsp]</code> (passes <code>&amp;st</code> to <code>fstat</code>)</td>
+        </tr>
+        <tr>
+          <td><strong>3. Syscall Register Shuffle (libc → Kernel)</strong></td>
+          <td>Syscall #: <code>rax</code>; Args 1–6: <code>rdi, rsi, rdx, r10, r8, r9</code></td>
+          <td><code>rcx</code> is clobbered by the CPU <code>syscall</code> instruction (saves <code>rip</code>), so arg 4 moves from <code>rcx</code> to <code>r10</code>.</td>
+          <td><code>mov r10, rcx</code>; <code>mov eax, 9</code> (<code>__NR_mmap</code>); <code>syscall</code></td>
+        </tr>
+        <tr>
+          <td><strong>4. Return &amp; Error Unpacking</strong></td>
+          <td>Kernel writes result or <code>-errno</code> into <code>rax</code></td>
+          <td>Values <code>-4095 .. -1</code> indicate error; <code>libc</code> negates <code>rax</code>, writes thread-local <code>errno</code>, and returns <code>-1</code>.</td>
+          <td><code>cmp rax, -4095</code>; <code>jae __syscall_error</code>; <code>ret</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 13%;">Language</th>
+          <th style="width: 22%;">Memory Model</th>
+          <th style="width: 23%;">Syscall &amp; ABI Path</th>
+          <th style="width: 22%;">Concurrency Model</th>
+          <th style="width: 20%;">Error Handling</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>C</strong></td>
+          <td>Manual (<code>malloc</code>/<code>free</code>, raw pointers)</td>
+          <td>Native C ABI; direct calls to <code>libc</code> / Win32</td>
+          <td>OS threads (<code>pthreads</code> / Win32), manual atomics</td>
+          <td>Return codes (<code>-1</code>, <code>NULL</code>) + <code>errno</code></td>
+        </tr>
+        <tr>
+          <td><strong>C++</strong></td>
+          <td>Deterministic RAII (<code>unique_ptr</code>, stack)</td>
+          <td>Direct <code>extern &#34;C&#34;</code>; zero FFI marshalling cost</td>
+          <td><code>std::thread</code>, <code>std::atomic</code>, C++20 coroutines</td>
+          <td>Exceptions or <code>std::expected</code> / <code>error_code</code></td>
+        </tr>
+        <tr>
+          <td><strong>Rust</strong></td>
+          <td>Compile-time ownership &amp; borrow checker</td>
+          <td><code>libc</code> / <code>windows-sys</code> inside <code>unsafe</code> blocks</td>
+          <td>Send/Sync OS threads + <code>tokio</code> (<code>epoll</code>/IOCP)</td>
+          <td><code>Result&lt;T, io::Error&gt;</code> wrapping <code>errno</code></td>
+        </tr>
+        <tr>
+          <td><strong>Python</strong></td>
+          <td>Ref-counted + cycle GC (<code>PyObject</code> heap)</td>
+          <td>C-API extensions (<code>os</code>, <code>socket</code>) or <code>ctypes</code></td>
+          <td>OS threads (GIL-bound) + <code>asyncio</code> / <code>multiprocessing</code></td>
+          <td><code>OSError</code> subclasses mapped from <code>errno</code></td>
+        </tr>
+        <tr>
+          <td><strong>JavaScript (Node.js)</strong></td>
+          <td>V8 Generational GC + off-heap <code>Buffer</code></td>
+          <td>V8 → C++ bindings → <strong>libuv</strong> → OS syscalls</td>
+          <td>Single JS event loop + libuv C thread pool</td>
+          <td>Async callbacks / rejected <code>Promise</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>1. C: Zero-Overhead Native ABI</h3>
+    <p>In C, your code compiles directly to the exact machine instructions and register layout the OS expects. There is no wrapper layer, no garbage collector, and no type conversion—pointers and integers pass straight into <code>libc</code> or <code>kernel32.dll</code>.</p>
+
+    <pre>/* Linux (POSIX): Direct read() syscall wrapper — zero translation */
+#include &lt;unistd.h&gt;
+char buf[4096];
+ssize_t n = read(fd, buf, sizeof(buf));   /* rdi=fd, rsi=buf, rdx=4096 */
+
+/* Windows (Win32): Direct VirtualAlloc() — zero hidden allocations */
+#include &lt;windows.h&gt;
+void *mem = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+/* rcx=NULL, rdx=4096, r8=0x3000, r9=0x04 -&gt; kernel32.dll -&gt; ntdll.dll */</pre>
+
+    <h3>2. C++: Direct <code>extern &#34;C&#34;</code> Calls Wrapped in RAII</h3>
+    <p>C++ mangles its own function names to support overloading and namespaces, so OS headers wrap declarations in <code>extern &#34;C&#34;</code> to disable mangling and enforce the C calling convention. Once inside C++, systems code immediately wraps raw OS handles in RAII classes so resources cannot leak on early returns or exceptions.</p>
+
+    <pre>#include &lt;windows.h&gt;
+#include &lt;stdexcept&gt;
+
+struct VirtualPage {
+    void *ptr = nullptr;
+    explicit VirtualPage(size_t bytes) {
+        // Calls the exact same C ABI symbol as C — zero marshalling cost
+        ptr = ::VirtualAlloc(nullptr, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!ptr) throw std::runtime_error(&#34;VirtualAlloc failed&#34;);
+    }
+    ~VirtualPage() { if (ptr) ::VirtualFree(ptr, 0, MEM_RELEASE); }
+    VirtualPage(const VirtualPage&amp;) = delete; // Prevent double-free
+};</pre>
+
+    <p><strong>ABI Rule:</strong> Never allow a C++ exception to unwind across a C ABI boundary (such as a Win32 callback or POSIX signal handler), because C stack frames lack exception-unwinding tables.</p>
+
+    <h3>3. Rust: Explicit <code>extern &#34;C&#34;</code> FFI Inside <code>unsafe</code></h3>
+    <p>Rust does not have a stable native ABI of its own—its compiler is free to reorder struct fields for optimal packing. To talk to the OS, Rust uses <code>#[repr(C)]</code> to guarantee C-compatible struct layout and declares <code>extern &#34;C&#34;</code> (or <code>extern &#34;system&#34;</code> on Windows) bindings inside an <code>unsafe</code> block, then exposes a safe, zero-cost wrapper.</p>
+
+    <pre>use std::ffi::c_void;
+
+// Declare the exact C ABI signature from kernel32.dll (or use windows-sys crate)
+#[link(name = &#34;kernel32&#34;)]
+extern &#34;system&#34; {
+    fn VirtualAlloc(addr: *mut c_void, size: usize, alloc_type: u32, protect: u32) -&gt; *mut c_void;
+    fn VirtualFree(addr: *mut c_void, size: usize, free_type: u32) -&gt; i32;
+}
+
+pub fn alloc_page() -&gt; Option&lt;*mut u8&gt; {
+    let ptr = unsafe { VirtualAlloc(std::ptr::null_mut(), 4096, 0x3000, 0x04) };
+    if ptr.is_null() { None } else { Some(ptr as *mut u8) }
+}</pre>
+
+    <h3>4. Python (CPython): Dynamic FFI via <code>ctypes</code> &amp; C-API Marshalling</h3>
+    <p>Every Python value is a heap-allocated <code>PyObject*</code> struct managed by reference counting and the GIL. Python cannot place raw integers into CPU registers directly; it must either call a pre-compiled C extension (like the built-in <code>os</code> module) or use <code>ctypes</code> (powered by <code>libffi</code>) to dynamically marshal Python objects into C types at runtime.</p>
+
+    <pre>import ctypes
+
+kernel32 = ctypes.WinDLL(&#34;kernel32&#34;, use_last_error=True)
+# Must declare C ABI types explicitly; otherwise ctypes defaults to 32-bit c_int!
+kernel32.VirtualAlloc.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_uint32]
+kernel32.VirtualAlloc.restype  = ctypes.c_void_p
+
+# CPython unboxes Python ints -&gt; libffi loads rcx/rdx/r8/r9 -&gt; releases GIL -&gt; calls OS
+ptr = kernel32.VirtualAlloc(None, 4096, 0x3000, 0x04)
+if not ptr:
+    raise ctypes.WinError(ctypes.get_last_error())</pre>
+
+    <p>Because every <code>ctypes</code> call boxes/unboxes <code>PyObject</code> wrappers and invokes <code>libffi</code>, calling a syscall in a tight Python loop is orders of magnitude slower than C/Rust—which is why high-throughput Python delegates hot loops to C/Rust extensions (NumPy, Polars, PyO3).</p>
+
+    <h3>5. JavaScript (Node.js / V8): Off-Heap <code>Buffer</code> + libuv / N-API</h3>
+    <p>JavaScript has no raw pointers and runs inside V8&#39;s moving garbage collector (which can relocate JS objects in memory at any time). To pass memory safely to OS syscalls, Node.js allocates pinned, off-heap memory via <code>Buffer</code> (backed by an <code>ArrayBuffer</code>) and routes OS requests through C++ bindings into <strong>libuv</strong> (for async I/O) or <strong>N-API</strong> native addons.</p>
+
+    <pre>// JavaScript side: allocates 4096 bytes OUTSIDE V8&#39;s moving GC heap
+import fs from &#34;node:fs/promises&#34;;
+
+const handle = await fs.open(&#34;data.bin&#34;, &#34;r&#34;);
+const buf = Buffer.allocUnsafe(4096); // Raw C-compatible byte slab
+
+// V8 -&gt; C++ binding extracts raw uint8_t* -&gt; libuv worker thread calls OS read()/ReadFile()
+const { bytesRead } = await handle.read(buf, 0, buf.length, 0);
+await handle.close();</pre>
+
+    <p>When a Node.js program truly needs direct access to a custom OS syscall like <code>VirtualAlloc</code>, developers write a thin C/C++ or Rust <strong>N-API</strong> addon (or use a FFI runtime like Bun&#39;s <code>bun:ffi</code> / Deno&#39;s <code>Deno.dlopen</code>), which bridges V8 values to the native C ABI just like Python&#39;s <code>ctypes</code>.</p>
+
+    <h2>8. Practical Debugging, Inspection &amp; Pitfalls Checklist</h2>
+
+    <p>Systems fluency comes from observing what your binary actually asks the OS to do rather than guessing from source code.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 24%;">Inspection Goal</th>
+          <th style="width: 28%;">Linux / POSIX Tool</th>
+          <th style="width: 28%;">Windows Native Tool</th>
+          <th style="width: 20%;">What It Reveals</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Trace Live Syscalls</strong></td>
+          <td><code>strace -f ./app</code></td>
+          <td><strong>Sysinternals ProcMon</strong></td>
+          <td>Every file open, read, registry/env lookup, and failure code.</td>
+        </tr>
+        <tr>
+          <td><strong>Inspect Virtual Memory</strong></td>
+          <td><code>cat /proc/&lt;pid&gt;/maps</code></td>
+          <td><strong>Sysinternals VMMap</strong></td>
+          <td>Exact heap arenas, stack size, mapped DLLs/SOs, committed RAM.</td>
+        </tr>
+        <tr>
+          <td><strong>Inspect Binary Format</strong></td>
+          <td><code>readelf -a</code> / <code>objdump -d</code></td>
+          <td><strong>PE-bear</strong> / <code>dumpbin</code></td>
+          <td>ELF/PE headers, imported OS DLLs, `.text`/`.data` sections.</td>
+        </tr>
+        <tr>
+          <td><strong>Step CPU &amp; Raw RAM</strong></td>
+          <td><code>gdb</code> / <code>lldb</code></td>
+          <td><strong>x64dbg</strong> / MSVC Memory Window</td>
+          <td>Registers, stack frames, live hex bytes changing in memory.</td>
+        </tr>
+        <tr>
+          <td><strong>Memory Safety Checks</strong></td>
+          <td><code>-fsanitize=address,undefined</code></td>
+          <td>MSVC <code>/fsanitize=address</code></td>
+          <td>Catches buffer overflows, use-after-free, and alignment bugs.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Six Classic Systems Programming Pitfalls</h3>
+    <ol>
+      <li><strong>Ignoring Partial Reads/Writes:</strong> A single <code>read()</code> or <code>write()</code> on a pipe or TCP socket is legally allowed to transfer fewer bytes than requested. Always loop until the full byte count is transferred or <code>EOF</code> (<code>0</code>) is reached.</li>
+      <li><strong>Ignoring <code>EINTR</code>:</strong> On POSIX, blocking syscalls (<code>read</code>, <code>waitpid</code>, <code>poll</code>) can return <code>-1</code> with <code>errno == EINTR</code> if a signal arrives. Always retry the loop when <code>errno == EINTR</code>.</li>
+      <li><strong>Assuming <code>write()</code> Means Saved to Disk:</strong> <code>write()</code> only copies data to the kernel Page Cache. For crash-safe persistence, call <code>fsync()</code> on the file <em>and</em> on its parent directory after an atomic <code>rename()</code>.</li>
+      <li><strong>Leaking File Descriptors:</strong> Processes have a strict OS limit on open FDs (<code>ulimit -n</code>, often 1024–65536). Always set <code>O_CLOEXEC</code> when opening descriptors so child processes spawned via <code>execve()</code> do not inherit them.</li>
+      <li><strong>Pointer Aliasing &amp; Unaligned Casts:</strong> Casting a raw <code>uint8_t*</code> network buffer directly to a C struct pointer can trigger undefined behavior or CPU faults on unaligned offsets. Use <code>memcpy()</code> into a local struct—modern compilers optimize fixed-size <code>memcpy()</code> into a single register load.</li>
+      <li><strong>Blocking an Event Loop:</strong> Running a synchronous CPU-heavy loop or blocking disk call inside a Node.js event loop, Python <code>asyncio</code> coroutine, or Rust <code>tokio</code> worker starves every other concurrent connection on that thread. Offload blocking work to a dedicated thread pool.</li>
+    </ol>
+
+    <h2>9. Executable POSIX C Reference Library</h2>
+
+    <p>Every snippet below is a complete, standalone C program targeting Linux/POSIX. Save each example to its own <code>.c</code> file and run the accompanying <code>gcc</code> command to compile and execute it directly. Each example includes proper error checking via <code>perror()</code>, a breakdown of <strong>how the call executes at the register/kernel level</strong>, and the exact OS mechanics discussed in Sections 2–6.</p>
+
+    <h3>9.1 <code>fork()</code> &amp; <code>waitpid()</code> — Process Creation &amp; Reaping</h3>
+    <p><strong>Significance:</strong> <code>fork()</code> duplicates the calling process&#39;s virtual address space using Copy-on-Write (COW) page tables, returning <code>0</code> in the child and the child&#39;s PID in the parent. <code>waitpid()</code> suspends the parent until the child terminates and reaps its kernel task struct so it does not linger as a zombie.</p>
+    <p><strong>How It Is Called (Under the Hood):</strong> On modern Linux, <code>libc</code>&#39;s <code>fork()</code> invokes the <code>clone</code> syscall (<code>rax = 56</code>) with <code>SIGCHLD</code> flags, duplicating the kernel <code>task_struct</code> and marking page-table entries read-only. Both parent and child resume at the instruction right after <code>syscall</code>, differing only in <code>rax</code> (<code>child_pid</code> vs. <code>0</code>). When the parent calls <code>waitpid(pid, &amp;status, 0)</code>, <code>libc</code> loads <code>rdi = pid</code>, <code>rsi = &amp;status</code> (stack pointer), <code>rdx = 0</code>, and traps into <code>wait4</code> (<code>rax = 61</code>); the kernel writes the exit bitmask directly into <code>status</code> on the parent&#39;s stack.</p>
+    <p><strong>Applications:</strong> Unix shells, pre-forking web servers (Apache/Gunicorn), isolated worker pools, and test runners that isolate crashing code.</p>
+    <pre>/* Compile &amp; Run: gcc -Wall -Wextra -O2 fork_wait.c -o fork_wait &amp;&amp; ./fork_wait */
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;unistd.h&gt;
+
+int main(void) {
+    int shared_val = 42;
+    pid_t pid = fork();
+
+    if (pid &lt; 0) {
+        perror(&#34;fork&#34;);
+        return 1;
+    }
+    if (pid == 0) {
+        /* Child process: writing triggers a Copy-on-Write page fault */
+        shared_val = 99;
+        printf(&#34;[Child  PID %d] shared_val = %d\n&#34;, getpid(), shared_val);
+        _exit(7); /* Always use _exit() in child if exec is not called */
+    }
+
+    /* Parent process: wait for child and inspect exit status */
+    int status = 0;
+    if (waitpid(pid, &amp;status, 0) &lt; 0) {
+        perror(&#34;waitpid&#34;);
+        return 1;
+    }
+    if (WIFEXITED(status)) {
+        printf(&#34;[Parent PID %d] child %d exited with code %d; parent shared_val = %d\n&#34;,
+               getpid(), pid, WEXITSTATUS(status), shared_val);
+    }
+    return 0;
+}</pre>
+
+    <h3>9.2 <code>execvp()</code> — Replacing the Process Image</h3>
+    <p><strong>Significance:</strong> <code>execvp()</code> searches <code>PATH</code> for an executable, destroys the current process&#39;s memory mappings (text, heap, stack), and loads the new ELF binary into the same PID. If it succeeds, it never returns.</p>
+    <p><strong>How It Is Called (Under the Hood):</strong> <code>execvp()</code> is a user-space <code>libc</code> wrapper that splits the <code>PATH</code> environment variable and loops through candidate paths, calling the raw <code>execve</code> syscall (<code>rax = 59</code>) with <code>rdi = path</code>, <code>rsi = argv</code> (array of C-string pointers), and <code>rdx = environ</code>. Inside the kernel, the old address space is torn down, the new ELF binary and dynamic linker (<code>ld-linux.so</code>) are mapped, and <code>rip</code> is reset to the new entry point.</p>
+    <p><strong>Applications:</strong> Launching external commands from shells, container entrypoints (<code>PID 1</code> handing off to an app), and process supervisors.</p>
+    <pre>/* Compile &amp; Run: gcc -Wall -Wextra -O2 exec_demo.c -o exec_demo &amp;&amp; ./exec_demo */
+#include &lt;stdio.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;unistd.h&gt;
+
+int main(void) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        char *args[] = { &#34;uname&#34;, &#34;-a&#34;, NULL };
+        execvp(args[0], args);
+        /* Only reached if execvp fails */
+        perror(&#34;execvp&#34;);
+        _exit(127);
+    }
+    waitpid(pid, NULL, 0);
+    printf(&#34;[Parent] External command finished.\n&#34;);
+    return 0;
+}</pre>
+
+    <h3>9.3 <code>posix_spawn()</code> — Safe Multithreaded Process Spawning</h3>
+    <p><strong>Significance:</strong> Avoids the hazards of calling <code>fork()</code> inside multithreaded programs (where another thread&#39;s mutex could deadlock the child) and avoids duplicating massive page tables by using <code>vfork</code>/<code>clone</code> internally.</p>
+    <p><strong>How It Is Called (Under the Hood):</strong> Rather than a single kernel syscall, <code>posix_spawnp()</code> is a <code>libc</code> routine that invokes <code>clone(CLONE_VM | CLONE_VFORK)</code>—sharing the parent&#39;s page tables temporarily while suspending the parent thread—applies any file-action structs (<code>posix_spawn_file_actions_t</code>), and immediately traps into <code>execve</code> (<code>rax = 59</code>). On success, it writes the new PID through the <code>&amp;pid</code> pointer passed in <code>rdi</code>.</p>
+    <p><strong>Applications:</strong> Modern language runtimes (Rust <code>std::process::Command</code>, Go, JVM, Python) and high-memory servers spawning helper tools.</p>
+    <pre>/* Compile &amp; Run: gcc -Wall -Wextra -O2 spawn_demo.c -o spawn_demo &amp;&amp; ./spawn_demo */
+#include &lt;spawn.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;sys/wait.h&gt;
+
+extern char **environ;
+
+int main(void) {
+    pid_t pid;
+    char *argv[] = { &#34;echo&#34;, &#34;Hello from posix_spawn!&#34;, NULL };
+
+    int rc = posix_spawnp(&amp;pid, &#34;echo&#34;, NULL, NULL, argv, environ);
+    if (rc != 0) {
+        fprintf(stderr, &#34;posix_spawnp failed: %d\n&#34;, rc);
+        return 1;
+    }
+    waitpid(pid, NULL, 0);
+    printf(&#34;[Parent] Spawned PID %d completed.\n&#34;, pid);
+    return 0;
+}</pre>
+
+    <h3>9.4 <code>mmap()</code>, <code>mprotect()</code> &amp; <code>munmap()</code> — Virtual Memory &amp; Page Permissions</h3>
+    <p><strong>Significance:</strong> <code>mmap()</code> requests raw 4 KB-aligned virtual memory pages directly from the kernel. <code>mprotect()</code> dynamically alters hardware page-table permissions (<code>PROT_READ</code>, <code>PROT_WRITE</code>, <code>PROT_EXEC</code>).</p>
+    <p><strong>How It Is Called (Under the Hood):</strong> <code>mmap()</code> uses all six syscall argument registers: <code>rdi = addr (0)</code>, <code>rsi = length</code>, <code>rdx = prot</code>, <code>r10 = flags</code> (moved from <code>rcx</code>), <code>r8 = fd (-1)</code>, <code>r9 = offset (0)</code>, with <code>rax = 9</code>. The kernel creates a new Virtual Memory Area (VMA) node and returns the starting virtual address in <code>rax</code>. <code>mprotect()</code> (<code>rax = 10</code>) updates the hardware PTE permission bits and flushes the CPU&#39;s TLB entry for that range.</p>
+    <p><strong>Applications:</strong> Custom slab/arena allocators, JIT compilers enforcing W^X (Write XOR Execute), memory-mapped databases (LMDB, SQLite), and stack guard pages.</p>
+    <pre>/* Compile &amp; Run: gcc -Wall -Wextra -O2 mmap_demo.c -o mmap_demo &amp;&amp; ./mmap_demo */
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/mman.h&gt;
+#include &lt;unistd.h&gt;
+
+int main(void) {
+    size_t page_size = (size_t)sysconf(_SC_PAGESIZE);
+    char *page = mmap(NULL, page_size, PROT_READ | PROT_WRITE,
+                      MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (page == MAP_FAILED) {
+        perror(&#34;mmap&#34;);
+        return 1;
+    }
+
+    /* First write triggers a minor page fault and commits physical RAM */
+    strcpy(page, &#34;Stored directly in a raw OS virtual page.&#34;);
+    printf(&#34;Page at %p (%zu bytes): %s\n&#34;, (void *)page, page_size, page);
+
+    /* Lock page to read-only (subsequent writes would trigger SIGSEGV) */
+    if (mprotect(page, page_size, PROT_READ) &lt; 0) {
+        perror(&#34;mprotect&#34;);
+    }
+
+    munmap(page, page_size);
+    return 0;
+}</pre>
+
+    <h3>9.5 <code>madvise()</code> — Advising the Kernel on Page Usage</h3>
+    <p><strong>Significance:</strong> Hints to the kernel&#39;s virtual memory manager how your application will access a region. <code>MADV_DONTNEED</code> lets an allocator immediately release physical RAM frames back to the OS while keeping the virtual address reservation intact.</p>
+    <p><strong>How It Is Called (Under the Hood):</strong> <code>libc</code> loads <code>rdi = buf</code> (page-aligned virtual address), <code>rsi = len</code>, <code>rdx = MADV_DONTNEED (4)</code>, and <code>rax = 28</code> (<code>__NR_madvise</code>), then executes <code>syscall</code>. The kernel zaps the page-table entries for that range, returns the physical 4 KB frames to the free pool, and leaves the VMA intact so future reads fault in zeroed pages.</p>
+    <p><strong>Applications:</strong> High-performance allocators (<code>jemalloc</code>, <code>mimalloc</code>), sequential file scanners (<code>MADV_SEQUENTIAL</code>), and in-memory caches.</p>
+    <pre>/* Compile &amp; Run: gcc -Wall -Wextra -O2 madvise_demo.c -o madvise_demo &amp;&amp; ./madvise_demo */
+#define _DEFAULT_SOURCE
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/mman.h&gt;
+
+int main(void) {
+    size_t len = 1024 * 1024; /* 1 MB */
+    char *buf = mmap(NULL, len, PROT_READ | PROT_WRITE,
+                     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (buf == MAP_FAILED) { perror(&#34;mmap&#34;); return 1; }
+
+    memset(buf, &#39;A&#39;, len); /* Commit all 256 physical 4 KB pages */
+    printf(&#34;Before MADV_DONTNEED: buf[0] = &#39;%c&#39;\n&#34;, buf[0]);
+
+    /* Release physical RAM back to OS; next read faults in fresh zeroed pages */
+    if (madvise(buf, len, MADV_DONTNEED) &lt; 0) { perror(&#34;madvise&#34;); return 1; }
+    printf(&#34;After  MADV_DONTNEED: buf[0] = %d (zero-filled)\n&#34;, (int)buf[0]);
+
+    munmap(buf, len);
+    return 0;
+}</pre>
+
+    <h3>9.6 <code>open()</code>, <code>read()</code>, <code>write()</code> &amp; <code>fsync()</code> — Durable File I/O</h3>
+    <p><strong>Significance:</strong> Unbuffered kernel I/O primitives operating on raw file descriptors. Notice the <code>write_all()</code> loop handling partial writes and <code>EINTR</code>, followed by <code>fsync()</code> to flush dirty Page Cache blocks to physical storage.</p>
+    <p><strong>How It Is Called (Under the Hood):</strong> <code>open()</code> traps into <code>openat</code> (<code>rax = 257</code>) with <code>rdi = AT_FDCWD</code>, <code>rsi = path</code>, <code>rdx = flags</code>, <code>r10 = mode</code>, returning a small integer <code>fd</code> in <code>rax</code>. <code>write()</code> (<code>rax = 1</code>) and <code>read()</code> (<code>rax = 0</code>) pass <code>rdi = fd</code>, <code>rsi = buffer_ptr</code>, <code>rdx = count</code>; the kernel copies bytes between your user buffer and the Page Cache. <code>fsync()</code> (<code>rax = 74</code>, <code>rdi = fd</code>) blocks until the storage controller confirms all dirty blocks hit non-volatile media.</p>
+    <p><strong>Applications:</strong> Write-Ahead Logs (WAL) in PostgreSQL/SQLite, crash-safe configuration writers, and binary file parsers.</p>
+    <pre>/* Compile &amp; Run: gcc -Wall -Wextra -O2 file_io.c -o file_io &amp;&amp; ./file_io */
+#include &lt;errno.h&gt;
+#include &lt;fcntl.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &lt;unistd.h&gt;
+
+static int write_all(int fd, const char *buf, size_t len) {
+    size_t written = 0;
+    while (written &lt; len) {
+        ssize_t n = write(fd, buf + written, len - written);
+        if (n &lt; 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        written += (size_t)n;
+    }
+    return 0;
+}
+
+int main(void) {
+    int fd = open(&#34;wal_test.dat&#34;, O_CREAT | O_RDWR | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd &lt; 0) { perror(&#34;open&#34;); return 1; }
+
+    const char *msg = &#34;TXN_001:COMMIT\n&#34;;
+    if (write_all(fd, msg, strlen(msg)) &lt; 0) { perror(&#34;write&#34;); return 1; }
+
+    /* Force kernel Page Cache flush to physical disk for ACID durability */
+    if (fsync(fd) &lt; 0) { perror(&#34;fsync&#34;); return 1; }
+
+    lseek(fd, 0, SEEK_SET);
+    char out[64] = {0};
+    ssize_t n = read(fd, out, sizeof(out) - 1);
+    if (n &gt; 0) printf(&#34;Read back %zd durable bytes: %s&#34;, n, out);
+
+    close(fd);
+    unlink(&#34;wal_test.dat&#34;);
+    return 0;
+}</pre>
+
+    <h3>9.7 <code>dup2()</code> — File Descriptor Redirection</h3>
+    <p><strong>Significance:</strong> Atomically duplicates an open file descriptor onto a target descriptor number (such as <code>STDOUT_FILENO = 1</code>), making both point to the same kernel open file description.</p>
+    <p><strong>How It Is Called (Under the Hood):</strong> <code>libc</code> loads <code>rdi = oldfd</code>, <code>rsi = newfd (1)</code>, and <code>rax = 33</code> (<code>__NR_dup2</code>). Inside the kernel, it atomically closes slot <code>1</code> in the process&#39;s FD table (if open) and copies the pointer from slot <code>oldfd</code> into slot <code>1</code>, incrementing the underlying kernel <code>struct file</code> reference count.</p>
+    <p><strong>Applications:</strong> Shell output redirection (<code>ls &gt; out.txt</code>), daemon log redirection, and wiring child processes to pipes.</p>
+    <pre>/* Compile &amp; Run: gcc -Wall -Wextra -O2 dup2_demo.c -o dup2_demo &amp;&amp; ./dup2_demo */
+#include &lt;fcntl.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;unistd.h&gt;
+
+int main(void) {
+    int fd = open(&#34;redirected.log&#34;, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+    if (fd &lt; 0) { perror(&#34;open&#34;); return 1; }
+
+    /* Point stdout (fd 1) to redirected.log */
+    if (dup2(fd, STDOUT_FILENO) &lt; 0) { perror(&#34;dup2&#34;); return 1; }
+    close(fd);
+
+    printf(&#34;This line went to redirected.log instead of the terminal!\n&#34;);
+    fflush(stdout);
+    fprintf(stderr, &#34;[stderr] Check redirected.log for captured output.\n&#34;);
+    return 0;
+}</pre>
+
+    <h3>9.8 <code>sendfile()</code> — Zero-Copy File-to-Descriptor Transfer</h3>
+    <p><strong>Significance:</strong> Copies bytes directly between two file descriptors inside kernel space, eliminating the two CPU memory copies (kernel → user buffer → kernel) required by traditional <code>read()</code> + <code>write()</code> loops.</p>
+    <p><strong>How It Is Called (Under the Hood):</strong> First, <code>fstat(in_fd, &amp;st)</code> (<code>rax = 5</code>) passes a pointer to the 144-byte <code>struct stat</code> on the stack in <code>rsi</code> so the kernel fills in <code>st.st_size</code>. Then <code>sendfile()</code> loads <code>rdi = out_fd</code>, <code>rsi = in_fd</code>, <code>rdx = &amp;offset</code>, <code>r10 = count</code>, and <code>rax = 40</code>. The kernel moves Page Cache references directly to the destination descriptor and updates <code>*offset</code> before returning bytes transferred in <code>rax</code>.</p>
+    <p><strong>Applications:</strong> Static file serving in Nginx, Kafka broker log shipping to network sockets, and high-speed file copiers.</p>
+    <pre>/* Compile &amp; Run: gcc -Wall -Wextra -O2 sendfile_demo.c -o sendfile_demo &amp;&amp; ./sendfile_demo */
+#include &lt;fcntl.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;sys/sendfile.h&gt;
+#include &lt;sys/stat.h&gt;
+#include &lt;unistd.h&gt;
+
+int main(void) {
+    int in_fd = open(&#34;/etc/hostname&#34;, O_RDONLY);
+    int out_fd = open(&#34;hostname_copy.txt&#34;, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+    if (in_fd &lt; 0 || out_fd &lt; 0) { perror(&#34;open&#34;); return 1; }
+
+    struct stat st;
+    fstat(in_fd, &amp;st);
+
+    off_t offset = 0;
+    ssize_t sent = sendfile(out_fd, in_fd, &amp;offset, (size_t)st.st_size);
+    if (sent &lt; 0) { perror(&#34;sendfile&#34;); return 1; }
+
+    printf(&#34;Zero-copy transferred %zd bytes inside kernel space.\n&#34;, sent);
+    close(in_fd);
+    close(out_fd);
+    unlink(&#34;hostname_copy.txt&#34;);
+    return 0;
+}</pre>
+
+    <h3>9.9 <code>pipe()</code> — Inter-Process Byte Streams</h3>
+    <p><strong>Significance:</strong> Creates a unidirectional kernel ring buffer (default 64 KB on Linux) exposed as two file descriptors: <code>fds[0]</code> for reading and <code>fds[1]</code> for writing.</p>
+    <p><strong>How It Is Called (Under the Hood):</strong> Your code allocates an 8-byte array <code>int fds[2]</code> on the stack and passes its address in <code>rdi</code> to <code>pipe</code> (<code>rax = 22</code>). The kernel allocates a ring of pipe buffers, binds two new FD slots, and writes both integers directly into <code>fds[0]</code> and <code>fds[1]</code> in user memory before returning <code>0</code> in <code>rax</code>.</p>
+    <p><strong>Applications:</strong> Unix shell pipelines (<code>cat file | grep err</code>), parent-child command channels, and worker progress reporting.</p>
+    <pre>/* Compile &amp; Run: gcc -Wall -Wextra -O2 pipe_demo.c -o pipe_demo &amp;&amp; ./pipe_demo */
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;unistd.h&gt;
+
+int main(void) {
+    int fds[2];
+    if (pipe(fds) &lt; 0) { perror(&#34;pipe&#34;); return 1; }
+
+    if (fork() == 0) {
+        close(fds[0]); /* Child only writes */
+        const char *msg = &#34;Payload over kernel pipe&#34;;
+        write(fds[1], msg, strlen(msg));
+        close(fds[1]);
+        _exit(0);
+    }
+
+    close(fds[1]); /* Parent only reads */
+    char buf[64] = {0};
+    ssize_t n = read(fds[0], buf, sizeof(buf) - 1);
+    printf(&#34;[Parent] Received (%zd bytes): %s\n&#34;, n, buf);
+    close(fds[0]);
+    wait(NULL);
+    return 0;
+}</pre>
+
+    <h3>9.10 <code>pthread_create()</code> &amp; Mutex — Shared-Memory Multithreading</h3>
+    <p><strong>Significance:</strong> Spawns a kernel-scheduled OS thread (via <code>clone()</code> on Linux) sharing the process&#39;s heap and global variables. <code>pthread_mutex_lock()</code> uses <code>futex()</code> underneath so uncontended locks stay purely in user space.</p>
+    <p><strong>How It Is Called (Under the Hood):</strong> <code>pthread_create()</code> first calls <code>mmap()</code> to allocate a private thread stack (typically 8 MB) with a <code>PROT_NONE</code> guard page, then invokes <code>clone</code> (<code>rax = 56</code>) with <code>CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD</code> so the new thread shares the address space and FD table. <code>pthread_mutex_lock()</code> executes an atomic <code>lock cmpxchg</code> instruction in Ring 3—only trapping into <code>futex</code> (<code>rax = 202</code>) if another thread already holds the lock.</p>
+    <p><strong>Applications:</strong> Parallel compute engines, database connection pools, and background I/O worker threads.</p>
+    <pre>/* Compile &amp; Run: gcc -Wall -Wextra -O2 -pthread pthread_demo.c -o pthread_demo &amp;&amp; ./pthread_demo */
+#include &lt;pthread.h&gt;
+#include &lt;stdio.h&gt;
+
+static long counter = 0;
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void *worker(void *arg) {
+    (void)arg;
+    for (int i = 0; i &lt; 100000; i++) {
+        pthread_mutex_lock(&amp;lock);
+        counter++;
+        pthread_mutex_unlock(&amp;lock);
+    }
+    return NULL;
+}
+
+int main(void) {
+    pthread_t t1, t2;
+    pthread_create(&amp;t1, NULL, worker, NULL);
+    pthread_create(&amp;t2, NULL, worker, NULL);
+    pthread_join(t1, NULL);
+    pthread_join(t2, NULL);
+    printf(&#34;Final synchronized counter = %ld (expected 200000)\n&#34;, counter);
+    return 0;
+}</pre>
+
+    <h3>9.11 <code>shm_open()</code> + <code>mmap()</code> — POSIX Shared Memory IPC</h3>
+    <p><strong>Significance:</strong> Maps the exact same physical RAM pages into the virtual address spaces of two independent processes. Once mapped, data transfer requires zero syscalls and zero kernel copies.</p>
+    <p><strong>How It Is Called (Under the Hood):</strong> <code>shm_open()</code> is a <code>libc</code> wrapper that prepends <code>/dev/shm/</code> to your name and calls <code>openat</code> (<code>rax = 257</code>) on the kernel&#39;s in-memory <code>tmpfs</code> filesystem. <code>ftruncate()</code> (<code>rax = 77</code>) sets the backing size to 4096 bytes, and <code>mmap()</code> (<code>rax = 9</code>) with <code>MAP_SHARED</code> maps those exact physical RAM frames into both parent and child page tables.</p>
+    <p><strong>Applications:</strong> High-frequency trading (HFT) order books, browser GPU/renderer frame buffers, and local audio/video pipelines.</p>
+    <pre>/* Compile &amp; Run: gcc -Wall -Wextra -O2 shm_demo.c -o shm_demo -lrt &amp;&amp; ./shm_demo */
+#include &lt;fcntl.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/mman.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;unistd.h&gt;
+
+int main(void) {
+    const char *name = &#34;/posix_shm_example&#34;;
+    int fd = shm_open(name, O_CREAT | O_RDWR, 0666);
+    if (fd &lt; 0) { perror(&#34;shm_open&#34;); return 1; }
+    ftruncate(fd, 4096);
+
+    char *shared = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (fork() == 0) {
+        strcpy(shared, &#34;Zero-copy message from child via shared RAM!&#34;);
+        _exit(0);
+    }
+    wait(NULL);
+    printf(&#34;[Parent] Read from shared memory: %s\n&#34;, shared);
+
+    munmap(shared, 4096);
+    close(fd);
+    shm_unlink(name);
+    return 0;
+}</pre>
+
+    <h3>9.12 <code>epoll</code> + <code>eventfd()</code> — O(1) Async Event Multiplexing</h3>
+    <p><strong>Significance:</strong> <code>epoll_wait()</code> monitors thousands of file descriptors in O(1) time per active event without rescanning idle descriptors. Pairing it with <code>eventfd()</code> demonstrates how modern event loops (Node.js/libuv, Tokio, Redis) wake up an idle <code>epoll</code> thread from another thread or worker.</p>
+    <p><strong>How It Is Called (Under the Hood):</strong> <code>epoll_create1</code> (<code>rax = 291</code>) creates a kernel red-black tree and ready list, returning <code>epfd</code>. Your code populates a 12-byte packed <code>struct epoll_event</code> on the stack and passes its pointer in <code>r10</code> to <code>epoll_ctl</code> (<code>rax = 233</code>). Finally, <code>epoll_wait</code> (<code>rax = 232</code>) passes <code>rdi = epfd</code>, <code>rsi = ready_array_ptr</code>, <code>rdx = maxevents</code>, <code>r10 = timeout</code>; the kernel sleeps the thread until an event fires, copies ready structs into <code>ready[]</code>, and returns the count in <code>rax</code>.</p>
+    <p><strong>Applications:</strong> High-concurrency TCP/HTTP servers, proxies, message brokers, and async language runtimes.</p>
+    <pre>/* Compile &amp; Run: gcc -Wall -Wextra -O2 epoll_demo.c -o epoll_demo &amp;&amp; ./epoll_demo */
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;sys/epoll.h&gt;
+#include &lt;sys/eventfd.h&gt;
+#include &lt;unistd.h&gt;
+
+int main(void) {
+    int epfd = epoll_create1(EPOLL_CLOEXEC);
+    int efd  = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    if (epfd &lt; 0 || efd &lt; 0) { perror(&#34;create&#34;); return 1; }
+
+    struct epoll_event ev = { .events = EPOLLIN, .data.fd = efd };
+    epoll_ctl(epfd, EPOLL_CTL_ADD, efd, &amp;ev);
+
+    /* Simulate a worker signaling the event loop */
+    uint64_t signal_val = 1;
+    write(efd, &amp;signal_val, sizeof(signal_val));
+
+    struct epoll_event ready[4];
+    int nfds = epoll_wait(epfd, ready, 4, 1000);
+    for (int i = 0; i &lt; nfds; i++) {
+        uint64_t count = 0;
+        read(ready[i].data.fd, &amp;count, sizeof(count));
+        printf(&#34;[epoll] Woke up on fd %d with event count = %llu\n&#34;,
+               ready[i].data.fd, (unsigned long long)count);
+    }
+
+    close(efd);
+    close(epfd);
+    return 0;
+}</pre>
+
+    <h2>10. Master POSIX Function Quick-Reference Table</h2>
+
+    <p>A consolidated field map of every POSIX interface covered in this guide—linking its C header, underlying Linux x86-64 syscall number (<code title="Accumulator Register: holds the syscall number on entry and return value on exit.">rax</code>), key structs or buffers passed across the ABI, and primary systems role. Hover over any function name for a quick reminder.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 19%;">Function</th>
+          <th style="width: 17%;">C Header</th>
+          <th style="width: 18%;">Linux x86-64 Syscall (<code title="Accumulator Register: syscall ID register.">rax</code>)</th>
+          <th style="width: 22%;">Key Struct / Pointer Passed</th>
+          <th style="width: 24%;">Primary Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code title="Duplicates the calling process via Copy-on-Write page tables; returns 0 in child, child PID in parent.">fork()</code></td>
+          <td><code>&lt;unistd.h&gt;</code></td>
+          <td><code>clone</code> (<code>56</code>)</td>
+          <td>None (duplicates page tables via COW)</td>
+          <td>Spawn child process sharing RAM until written.</td>
+        </tr>
+        <tr>
+          <td><code title="Suspends parent until child changes state, writes exit bitmask to wstatus, and reaps zombie.">waitpid()</code></td>
+          <td><code>&lt;sys/wait.h&gt;</code></td>
+          <td><code>wait4</code> (<code>61</code>)</td>
+          <td><code>int *wstatus</code> (out-param)</td>
+          <td>Wait for child exit and reap zombie task struct.</td>
+        </tr>
+        <tr>
+          <td><code title="Searches PATH and replaces the current process memory image with a new executable; never returns on success.">execvp()</code></td>
+          <td><code>&lt;unistd.h&gt;</code></td>
+          <td><code>execve</code> (<code>59</code>)</td>
+          <td><code>char *argv[]</code>, <code>char *envp[]</code></td>
+          <td>Replace current process image with new ELF binary.</td>
+        </tr>
+        <tr>
+          <td><code title="Spawns a new executable safely from multithreaded processes without duplicating full page tables.">posix_spawn()</code></td>
+          <td><code>&lt;spawn.h&gt;</code></td>
+          <td><code>clone</code> + <code>execve</code></td>
+          <td><code>pid_t *</code>, <code>posix_spawn_file_actions_t *</code></td>
+          <td>Thread-safe process spawning without full <code>fork</code>.</td>
+        </tr>
+        <tr>
+          <td><code title="Maps anonymous virtual memory pages or files into the process address space; munmap() releases them.">mmap()</code> / <code title="Unmaps a virtual memory range previously created by mmap().">munmap()</code></td>
+          <td><code>&lt;sys/mman.h&gt;</code></td>
+          <td><code>mmap</code> (<code>9</code>) / <code>munmap</code> (<code>11</code>)</td>
+          <td><code>void *addr</code> (returns mapped VA in <code title="Accumulator Register: holds returned virtual address.">rax</code>)</td>
+          <td>Allocate raw virtual pages or map files into RAM.</td>
+        </tr>
+        <tr>
+          <td><code title="Updates hardware page-table R/W/X protection bits for a page-aligned memory region.">mprotect()</code></td>
+          <td><code>&lt;sys/mman.h&gt;</code></td>
+          <td><code>mprotect</code> (<code>10</code>)</td>
+          <td>Page-aligned <code>void *addr</code></td>
+          <td>Change hardware R/W/X page-table permissions.</td>
+        </tr>
+        <tr>
+          <td><code title="Advises the kernel on expected memory access patterns or releases unused physical RAM frames.">madvise()</code></td>
+          <td><code>&lt;sys/mman.h&gt;</code></td>
+          <td><code>madvise</code> (<code>28</code>)</td>
+          <td>Page-aligned <code>void *addr</code></td>
+          <td>Hint paging behavior or release physical RAM.</td>
+        </tr>
+        <tr>
+          <td><code title="Opens/creates a file and returns an integer file descriptor.">open()</code> / <code title="Reads up to count bytes from an open file descriptor into a user buffer.">read()</code> / <code title="Writes up to count bytes from a user buffer to a file descriptor.">write()</code></td>
+          <td><code>&lt;fcntl.h&gt;</code>, <code>&lt;unistd.h&gt;</code></td>
+          <td><code>openat</code> (<code>257</code>), <code>read</code> (<code>0</code>), <code>write</code> (<code>1</code>)</td>
+          <td><code>const char *path</code>, <code>void *buf</code></td>
+          <td>Unbuffered descriptor I/O through kernel Page Cache.</td>
+        </tr>
+        <tr>
+          <td><code title="Flushes all modified kernel Page Cache blocks for an FD to physical non-volatile storage.">fsync()</code></td>
+          <td><code>&lt;unistd.h&gt;</code></td>
+          <td><code>fsync</code> (<code>74</code>)</td>
+          <td><code>int fd</code> (register only)</td>
+          <td>Flush dirty Page Cache blocks to physical disk.</td>
+        </tr>
+        <tr>
+          <td><code title="Atomically duplicates oldfd onto newfd, closing newfd first if open.">dup2()</code></td>
+          <td><code>&lt;unistd.h&gt;</code></td>
+          <td><code>dup2</code> (<code>33</code>)</td>
+          <td><code>int oldfd, newfd</code></td>
+          <td>Atomically redirect one FD slot onto another.</td>
+        </tr>
+        <tr>
+          <td><code title="Transfers bytes directly between two file descriptors inside kernel space with zero user-space copies.">sendfile()</code></td>
+          <td><code>&lt;sys/sendfile.h&gt;</code></td>
+          <td><code>sendfile</code> (<code>40</code>)</td>
+          <td><code>off_t *offset</code>, <code>struct stat</code> (via <code>fstat</code>)</td>
+          <td>Zero-copy transfer between descriptors in kernel.</td>
+        </tr>
+        <tr>
+          <td><code title="Creates a unidirectional 64 KB kernel ring buffer exposed as read (fds[0]) and write (fds[1]) descriptors.">pipe()</code></td>
+          <td><code>&lt;unistd.h&gt;</code></td>
+          <td><code>pipe</code> (<code>22</code>)</td>
+          <td><code>int pipefd[2]</code> (out-param)</td>
+          <td>Create 64 KB kernel ring buffer for IPC streams.</td>
+        </tr>
+        <tr>
+          <td><code title="Spawns a new kernel-scheduled thread sharing the calling process&#39;s virtual address space and FDs.">pthread_create()</code></td>
+          <td><code>&lt;pthread.h&gt;</code></td>
+          <td><code>clone</code> (<code>56</code>) + <code>futex</code> (<code>202</code>)</td>
+          <td><code>pthread_t *</code>, <code>pthread_mutex_t</code></td>
+          <td>Spawn shared-memory OS thread &amp; fast user locks.</td>
+        </tr>
+        <tr>
+          <td><code title="Opens or creates a named POSIX shared memory object in /dev/shm for zero-copy IPC.">shm_open()</code></td>
+          <td><code>&lt;sys/mman.h&gt;</code></td>
+          <td><code>openat</code> (<code>257</code>) + <code>ftruncate</code> (<code>77</code>)</td>
+          <td><code>const char *name</code> (in <code>/dev/shm</code>)</td>
+          <td>Create named shared-memory object for zero-copy IPC.</td>
+        </tr>
+        <tr>
+          <td><code title="O(1) Linux I/O event notification facility for monitoring thousands of file descriptors.">epoll</code> / <code title="Lightweight 64-bit kernel counter FD used to wake up an epoll loop from another thread.">eventfd()</code></td>
+          <td><code>&lt;sys/epoll.h&gt;</code>, <code>&lt;sys/eventfd.h&gt;</code></td>
+          <td><code>epoll_wait</code> (<code>232</code>), <code>eventfd2</code> (<code>290</code>)</td>
+          <td><code>struct epoll_event *events</code>, <code>uint64_t</code></td>
+          <td>O(1) event multiplexing &amp; cross-thread wake-ups.</td>
+        </tr>
+      </tbody>
+    </table>
+
+  </div>
+  <footer class="page-footer">
+    <span>Systems Programming &amp; OS Interfaces Cheat Sheet</span>
+    <span>Page 1 of 1</span>
+  </footer>
+</section>
+</div>
+
+<script data-bard-injected="true" data-bard-page-paginator="true">'use strict';(function(){function E(a){return a.classList&&a.classList.contains("page")&&!(a.parentElement&&a.parentElement.closest(".page"))}function u(){return Array.from(r.querySelectorAll(".page")).filter(E)}function v(a){return a.querySelector(":scope > .page-content")}function t(a){return a.scrollHeight-a.clientHeight<=1}function F(a){return a&&a.children.length&&a.clientHeight?(a.lastElementChild.getBoundingClientRect().bottom-a.getBoundingClientRect().top)/a.clientHeight:0}function Q(a,b){var c=
+[[1E3,"m"],[900,"cm"],[500,"d"],[400,"cd"],[100,"c"],[90,"xc"],[50,"l"],[40,"xl"],[10,"x"],[9,"ix"],[5,"v"],[4,"iv"],[1,"i"]],d="";for(let [e,f]of c)for(;a>=e;)d+=f,a-=e;return b?d.toUpperCase():d}function R(a){var b=[];a=[...a];var c=0,d=0,e=[];for(var f of a)e.push(d),d+=f.length;for(e.push(d);c<a.length;)if(f=x.get(a[c])){d=c;for(var g=0;d<a.length&&x.get(a[d])&&x.get(a[d]).nu===f.nu;)g=g*10+x.get(a[d]).v,d++;b.push({start:e[c],end:e[d],value:g,kind:"dec",nu:f.nu});c=d}else if(!/[ivxlcdm]/i.test(a[c])||
+c!==0&&/\p{L}/u.test(a[c-1]))c++;else{for(g=c;g<a.length&&/[ivxlcdm]/i.test(a[g]);)g++;let h=a.slice(c,g).join("");if((g===a.length||!/\p{L}/u.test(a[g]))&&S.test(h)&&h.length>0){f=b;d=f.push;c=e[c];var k=e[g];let m={i:1,v:5,x:10,l:50,c:100,d:500,m:1E3},l=0,n=h.toLowerCase();for(let q=0;q<n.length;q++){let p=m[n[q]];l+=p<(m[n[q+1]]||0)?-p:p}d.call(f,{start:c,end:k,value:l,kind:"roman",upper:h===h.toUpperCase()})}c=g}return b}function z(a){return a.querySelector(":scope > .page-footer, :scope > footer")}
+function G(a){a=r.createTreeWalker(a,NodeFilter.SHOW_TEXT);for(var b=[],c="",d;d=a.nextNode();){let e=d.nodeValue,f=0;for(let g of R(e))c+=e.slice(f,g.start)+"#",f=g.end,b.push(Object.assign(g,{node:d}));c+=e.slice(f)}return{toks:b,skeleton:c.replace(/\s+/g," ").trim()}}function A(a,b,c){return b==="right"?a.length-1-c:c}function H(a,b){if(!b||b.node!==a.node)return null;var c=a.node.nodeValue;return a.start<b.start?c.slice(a.end,b.start):c.slice(b.end,a.start)}function I(a){return a!==null&&a.length<=
+12&&!/[\u2014\u2013\u2022|]|page|p\u00e1g|seite|sec|part/i.test(a)}function T(a){var b=[];a.forEach((f,g)=>{(f=z(f))&&b.push(Object.assign({pos:g},G(f)))});if(!b.length||b.some(f=>f.toks.length===0))return null;var c=Math.min(...b.map(f=>f.toks.length)),d=b.length===1?[1]:[1,-1];for(let f of["right","left"])for(let g=0;g<c;g++){let k=b.map(l=>l.toks[A(l.toks,f,g)]);if(!k.every(l=>l.kind===k[0].kind&&l.nu===k[0].nu))continue;let h=k.map((l,n)=>l.value-(b[n].pos+1));if(!h.every(l=>l===h[0]))continue;
+let m=h[0];if(b.length===1&&m!==0)continue;if(b.length===1){var e=A(b[0].toks,f,g);let l=b[0].toks[e-1],n=b[0].toks[e+1];if(l&&l.value===1&&(!n||n.value!==1)&&I(H(l,b[0].toks[e])))continue}c=0;e=null;for(let l of d){if(!b.every(q=>{var p=A(q.toks,f,g)+l;return(q=q.toks[p])&&q.value===a.length+m}))continue;let n=b.map(q=>{var p=A(q.toks,f,g);return H(q.toks[p],q.toks[p+l])});if(n.every(q=>q!==null&&q===n[0])&&I(n[0])){c=l;e=n[0];break}}return{align:f,r:g,totalRel:c,k:m,sep:e,kind:k[0].kind,nu:k[0].nu||
+null}}return null}function U(a){var b=u(),c=b.length+a.k,d=0;b.forEach((e,f)=>{e=z(e);if(!e)return;({toks:e}=G(e));var g=A(e,a.align,a.r);if(e[g]){f=[[e[g],f+1+a.k]];a.totalRel&&e[g+a.totalRel]&&f.push([e[g+a.totalRel],c]);f.sort((k,h)=>h[0].start-k[0].start);for(let [k,h]of f)f=k.node.nodeValue,e=f.slice(0,k.start),g=k.kind==="roman"?Q(h,k.upper):(new Intl.NumberFormat("en-u-nu-"+k.nu,{useGrouping:!1})).format(h),e=e+g+f.slice(k.end),e!==f&&(k.node.nodeValue=e,d++)}});return d}function V(a){return a.tHead?
+a.tHead:(a=(a=a.tBodies[0])&&a.rows[0])&&Array.from(a.cells).every(b=>b.tagName==="TH")?a:null}function W(a){for(var b=0;b<8&&a;b++){if(a.tagName==="TABLE")return(b=a.tBodies[0])&&b.rows.length>1?{kind:"table",table:a,body:b}:null;if(a.children.length>1){b=a.firstElementChild.getBoundingClientRect();if(a.lastElementChild.getBoundingClientRect().top>=b.bottom-4)return{kind:"container",el:a};if(Array.from(a.children).some(c=>{if(c.children.length<=1)return!1;var d=c.firstElementChild.getBoundingClientRect();
+return c.lastElementChild.getBoundingClientRect().top>=d.bottom-4}))return{kind:"multicol",el:a};break}a=a.firstElementChild}return null}function B(a,b,c){for(var d=[];b&&b!==a;b=b.parentElement)d.unshift(b);if(!d.length)return{top:c,inner:c};b=a=null;for(let e of d)d=e.cloneNode(!1),d.removeAttribute("id"),a?b.appendChild(d):(a=d,c.insertBefore(d,c.firstChild)),b=d;return{top:a,inner:b}}function w(a){return a?X.test(a.tagName)?!0:a.children.length<=3&&a.querySelector("h1, h2, h3, h4, h5, h6")?a.getBoundingClientRect().height<=
+64:!1:!1}function Y(a,b,c,d){var e=0;for(let g=0;g<2E3&&!t(c)&&a.children.length>0;g++){let k=a.lastElementChild,h=a.children.length===1;var f;(f=h)||(f=c,f=(k.getBoundingClientRect().top-f.getBoundingClientRect().top)/f.clientHeight<.85);if(f){f=J(a,k,b,c);if(f.m){e+=f.m;if(d&&f.kind)for(let m of f.kind.split("+"))d.add(m);continue}if(h)break}b.insertBefore(k,b.firstChild);e++;for(d&&d.add("nested");a.children.length>1&&w(a.lastElementChild);)b.insertBefore(a.lastElementChild,b.firstChild),e++}return e}
+function J(a,b,c,d){d=d||a;var e=W(b);if(!e)return{m:0};if(e.kind==="table"){var f=V(e.table),g=f&&f.parentElement===e.body?2:1;let {top:n,inner:q}=B(a,e.table.parentElement,c);var k=e.table.cloneNode(!1);k.removeAttribute("id");e.table.tHead&&k.appendChild(e.table.tHead.cloneNode(!0));b=e.body.cloneNode(!1);var h=null;f&&f.parentElement===e.body&&(h=f.cloneNode(!0),b.appendChild(h));k.appendChild(b);for(f=0;!t(d)&&e.body.rows.length>g;)b.insertBefore(e.body.rows[e.body.rows.length-1],h?h.nextSibling:
+b.firstChild),f++;if(f&&(t(d)||a.children.length===1))return q.insertBefore(k,q.firstChild),{m:f,kind:"table-rows"};if(f)for(d=h?1:0;b.rows.length>d;)e.body.appendChild(b.rows[d]);n!==c&&n.remove();return{m:0}}if(e.kind==="multicol"){b=Array.from(e.el.children);let {top:n,inner:q}=B(a,e.el,c);e=b.map(p=>{p=p.cloneNode(!1);p.removeAttribute("id");q.appendChild(p);return p});g=0;a=a.children.length===1||Array.from(a.children).slice(0,-1).every(w);for(k=0;k<2E3&&!t(d);k++){h=-1;f=-Infinity;for(let p=
+0;p<b.length;p++){if(b[p].children.length<=(a?1:0))continue;let K=b[p].lastElementChild.getBoundingClientRect().bottom;K>f&&(f=K,h=p)}if(h<0)break;f=b[h];h=e[h];h.insertBefore(f.lastElementChild,h.firstChild);for(g++;f.children.length>0&&w(f.lastElementChild);)h.insertBefore(f.lastElementChild,h.firstChild),g++}k=b.some(p=>p.children.length>0);if(g&&k&&(t(d)||a))return{m:g,kind:"multicol"};if(g)for(d=0;d<b.length;d++)for(;e[d].firstElementChild;)b[d].appendChild(e[d].firstElementChild);n!==c&&n.remove();
+return{m:0}}var {top:m,inner:l}=B(a,e.el,c);g=new Set;b=Y(e.el,l,d,g);a=a.children.length===1||Array.from(a.children).slice(0,-1).every(w);if(b&&(t(d)||a))return e.el.tagName==="OL"&&(c=parseInt(e.el.getAttribute("start")||"1",10),l.setAttribute("start",String(c+e.el.children.length))),c=g.size?Array.from(g).join("+"):"nested",{m:b,kind:c};if(b)for(;l.firstElementChild;)e.el.appendChild(l.firstElementChild);m!==c&&m.remove();return{m:0}}function Z(a){var b=v(a),c=a.cloneNode(!1);c.removeAttribute("id");
+c.setAttribute("data-paginated","true");var d=b.cloneNode(!1);d.removeAttribute("id");c.appendChild(d);var e=z(a);e&&c.appendChild(e.cloneNode(!0));a.parentNode.insertBefore(c,a.nextSibling);a=0;e=new Set;for(let f=0;f<2E3&&!t(b)&&b.lastElementChild;f++){let g=b.lastElementChild,k=b.children.length===1||Array.from(b.children).slice(0,-1).every(w);if(k||(g.getBoundingClientRect().top-b.getBoundingClientRect().top)/b.clientHeight<.85){let h=J(b,g,d,b);if(h.m){a+=h.m;for(let m of h.kind.split("+"))e.add(m);
+continue}if(k)break}d.insertBefore(g,d.firstChild);a++;for(e.add("blocks");b.children.length>1&&w(b.lastElementChild);)d.insertBefore(b.lastElementChild,d.firstChild),a++}return a===0||d.childNodes.length===0?(c.remove(),{split:!1,kind:"unsplittable"}):{split:!0,kind:Array.from(e).join("+"),stillOverflowsPx:b.scrollHeight-b.clientHeight}}function L(a,b){var c=v(a);if(!c)return 0;for(var d=0;F(c)<.6;){let f=u()[b+1];var e=a;if(!(e&&f&&e.parentNode===f.parentNode&&e.getAttribute("class")===f.getAttribute("class")&&
+!!z(e)===!!z(f)&&v(e)&&v(f)))break;for(e=v(f);e.firstChild;)c.appendChild(e.firstChild);f.remove();d++}return d}function C(a){var b=v(a);if(!b||b.scrollHeight-b.clientHeight>165)return!1;var c=r.defaultView||window,d=c.getComputedStyle(a),e=a.style.paddingTop,f=a.style.paddingBottom,g=b.style.lineHeight,k=Array.from(b.children).slice(1),h=k.map(l=>l.style.marginTop);parseFloat(d.paddingTop)>46&&(a.style.paddingTop="12mm");parseFloat(d.paddingBottom)>31&&(a.style.paddingBottom="8mm");k.forEach(l=>
+{!w(l.previousElementSibling)&&parseFloat(c.getComputedStyle(l).marginTop)>10&&(l.style.marginTop="10px")});if(t(b))return!0;d=Array.from(b.querySelectorAll("th, td"));var m=d.map(l=>[l.style.paddingTop,l.style.paddingBottom]);b.style.lineHeight="1.32";d.forEach(l=>{var n=c.getComputedStyle(l);parseFloat(n.paddingTop)>4&&(l.style.paddingTop="4px");parseFloat(n.paddingBottom)>4&&(l.style.paddingBottom="4px")});if(t(b))return!0;b.style.lineHeight=g;d.forEach((l,n)=>{l.style.paddingTop=m[n][0];l.style.paddingBottom=
+m[n][1]});a.style.paddingTop=e;a.style.paddingBottom=f;k.forEach((l,n)=>{l.style.marginTop=h[n]});return!1}async function D(){r.fonts&&r.fonts.ready&&await r.fonts.ready;await Promise.all(Array.from(r.images).map(a=>a.complete?null:new Promise(b=>{a.onload=a.onerror=b})))}function aa(){var a=0;for(let b of Array.from(r.querySelectorAll(".page-content"))){let c=b.clientWidth;if(c)for(let d of Array.from(b.querySelectorAll("table"))){let e=!1,f=()=>d.getBoundingClientRect().width>c+1||d.scrollWidth>
+c+1,g=()=>{var k=Array.from(d.querySelectorAll("th"));return k.length<3||!k.some(h=>(r.defaultView||window).getComputedStyle(h).whiteSpace==="nowrap")?!1:Array.from(d.rows[0]?d.rows[0].cells:[]).some(h=>h.getBoundingClientRect().width<130&&h.innerText.trim().length>20)};if(f()||g())d.querySelectorAll("th").forEach(k=>{k.style.whiteSpace="normal"}),e=!0;f()&&(d.querySelectorAll("td").forEach(k=>{(r.defaultView||window).getComputedStyle(k).whiteSpace==="nowrap"&&k.innerText.trim().length>12&&(k.style.whiteSpace=
+"normal")}),e=!0);f()&&(d.style.width="100%",d.style.tableLayout="fixed",d.querySelectorAll("th, td").forEach(k=>{k.style.overflowWrap="break-word";k.style.wordBreak="break-word"}),e=!0);e&&a++}}return a}async function M(a){r=a||document;await D();a=aa();var b=u();a={pagesBefore:b.length,splits:[],merged:0,tablesFitted:a,unsplittable:0,scheme:null,footersRewritten:0};if(!b.length)return a;b=T(b);a.scheme=b;var c=0;for(let f=0;f<u().length&&c<60;f++){let g=u()[f],k=v(g);if(!k)continue;t(k)&&F(k)<.6&&
+(a.merged+=L(g,f));if(t(k))continue;if(f===u().length-1&&C(g)){a.squeezed=(a.squeezed||0)+1;continue}var d=Z(g);if(d.split){c++;a.splits.push({page:f+1,kind:d.kind});if(d=u()[f+1])a.merged+=L(d,f+1);!t(k)&&C(g)&&(a.squeezed=(a.squeezed||0)+1)}else C(g)?a.squeezed=(a.squeezed||0)+1:a.unsplittable++}var e=u();e.forEach((f,g)=>{g===e.length-1?(f.style.breakAfter="auto",f.style.pageBreakAfter="auto"):(f.style.removeProperty("break-after"),f.style.removeProperty("page-break-after"))});a.pagesAfter=e.length;
+(c||a.merged)&&b&&(a.footersRewritten=U(b));return a}function N(a){for(let b of Array.from(a||[])){if(b.type===CSSRule.MEDIA_RULE){a=b.media.mediaText;let c=a.split(",").map(d=>{d=d.trim();return/^(only\s+)?print\b/i.test(d)?d.replace(/^(only\s+)?print/i,"all"):/^(only\s+)?screen\b/i.test(d)||/^not\s+print\b/i.test(d)?"not all":d}).join(", ");c!==a&&(b.media.mediaText=c)}b.cssRules&&N(b.cssRules)}}function ba(a){for(let b of Array.from(a.styleSheets)){let c;try{c=b.cssRules}catch(d){continue}N(c)}}
+async function ca(a=300,b=2E3){r=document;await D();await new Promise(c=>{function d(){clearTimeout(e);clearTimeout(f);g.disconnect();c()}var e=setTimeout(d,a),f=setTimeout(d,b),g=new MutationObserver(()=>{clearTimeout(e);e=setTimeout(d,a)});g.observe(document.documentElement,{subtree:!0,attributes:!0,attributeFilter:["src","style"]})});await D()}function da(a){r=document;var b=u();if(!b.length)return!1;var c=b[0].parentNode;if(!b.every(f=>f.parentNode===c))return!1;a=Array.from(a.querySelectorAll(".page")).filter(E);
+if(!a.length)return!1;var d=b[b.length-1].nextSibling,e=document.createDocumentFragment();for(let f of a)e.appendChild(document.importNode(f,!0));b.forEach(f=>f.remove());c.insertBefore(e,d);return!0}function ea(a){var b=a.querySelector('style[data-bard-print-reset="true"]');b||(b=a.createElement("style"),b.setAttribute("data-bard-injected","true"),b.setAttribute("data-bard-print-reset","true"),b.textContent=":where(table) { font-size: inherit; line-height: inherit; font-weight: inherit; font-style: inherit; font-variant: inherit; } :where(.page) { width: 210mm; height: 297mm; } @media print { html, body { padding: 0 !important; margin: 0 !important; border: none !important; background: none !important; } .page { margin: 0 !important; border: none !important; break-after: page; page-break-after: always; } .page:last-of-type { break-after: auto !important; page-break-after: auto !important; } }",
+(a.head||a.documentElement).appendChild(b))}function O(a){var b=Array.from(a.querySelectorAll("style")).map(e=>e.textContent||"").join("\n").match(/@page\s*\{[^}]*\bsize\s*:\s*([^;!}]+)/i);if(b){var c=b[1].trim().replace(/\s+/g," "),d=b="";/^(?:a4\s+)?landscape$/i.test(c)?(b="297mm",d="210mm"):/^(?:a4\s+)?portrait$/i.test(c)||/^a4$/i.test(c)?(b="210mm",d="297mm"):/^letter\s+landscape$/i.test(c)?(b="11in",d="8.5in"):/^letter(?:\s+portrait)?$/i.test(c)?(b="8.5in",d="11in"):(c=c.split(" "),c.length===
+2&&/^[\d.]+(mm|cm|in|pt|px)$/i.test(c[0])&&/^[\d.]+(mm|cm|in|pt|px)$/i.test(c[1])&&(b=c[0],d=c[1]));b&&d&&(c=a.querySelector('style[data-bard-page-size-sync="true"]'),c||(c=a.createElement("style"),c.setAttribute("data-bard-injected","true"),c.setAttribute("data-bard-page-size-sync","true"),(a.head||a.documentElement).appendChild(c)),c.textContent=`.page { width: ${b} !important; height: ${d} !important; }`)}}async function fa(){ea(document);O(document);var a=document.createElement("iframe");a.setAttribute("aria-hidden",
+"true");a.setAttribute("tabindex","-1");a.style.cssText="position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;visibility:hidden;pointer-events:none;";document.body.appendChild(a);try{let b=null;try{b=a.contentDocument}catch(h){b=null}if(!b){let h=performance.now(),m=await M(document);m.ms=Math.round(performance.now()-h);m.measuredInFrame=!1;m.applied=!!(m.splits.length||m.merged||m.squeezed||m.tablesFitted);return m}let c=document.documentElement.cloneNode(!0);c.querySelectorAll("script").forEach(h=>
+h.remove());c.removeAttribute("data-bard-pagination-done");b.replaceChild(b.adoptNode(c),b.documentElement);let d=Array.from(b.querySelectorAll('link[rel="stylesheet"]'));await Promise.all(d.map(h=>h.sheet?Promise.resolve():new Promise(m=>{h.addEventListener("load",m,{once:!0});h.addEventListener("error",m,{once:!0});setTimeout(m,1500)})));ba(b);O(b);let e=b.querySelector(".page");if(e&&b.defaultView){let h=b.defaultView.getComputedStyle(e),m=Math.round(parseFloat(h.width))||794,l=Math.round(parseFloat(h.height))||
+1123;m>100&&l>100&&(a.style.width=m+"px",a.style.height=l+"px")}let f=performance.now(),g=await M(b);g.ms=Math.round(performance.now()-f);g.measuredInFrame=!0;(g.splits.length||g.merged||g.squeezed||g.tablesFitted)&&da(b)&&(g.applied=!0);r=document;let k=u();k.forEach((h,m)=>{m===k.length-1?(h.style.breakAfter="auto",h.style.pageBreakAfter="auto"):(h.style.removeProperty("break-after"),h.style.removeProperty("page-break-after"))});return g}finally{a.remove(),r=document}}async function P(){var a=document.documentElement;
+try{if(r=document,u().length){await ca();var b=await fa(),c={};for(let e of b.splits)for(let f of e.kind.split("+"))c[f]=(c[f]||0)+1;b.merged&&(c["underflow-merge"]=b.merged);var d={pagesBefore:b.pagesBefore,pagesAfter:b.pagesAfter===void 0?b.pagesBefore:b.pagesAfter,splits:b.splits.length,kinds:c,unsplittable:b.unsplittable,footerScheme:!!b.scheme,footersRewritten:b.footersRewritten,applied:!!b.applied,measuredInFrame:!!b.measuredInFrame,ms:b.ms};window.__bardPagePaginatorReport=d;console.info("[bard-page-paginator]",
+JSON.stringify(d));a.setAttribute("data-bard-pagination-done","1")}else a.setAttribute("data-bard-pagination-done","skipped")}catch(e){console.error("[bard-page-paginator] failed",e),a.setAttribute("data-bard-pagination-done","error")}}if(!window.__bardPagePaginatorStarted){window.__bardPagePaginatorStarted=!0;var r=document,X=/^H[1-6]$/,y="latn arab arabext beng deva fullwide gujr guru khmr knda laoo mlym mymr orya tamldec telu thai tibt hanidec".split(" "),x=new Map;for(let a of y){let b;try{b=
+new Intl.NumberFormat("en-u-nu-"+a,{useGrouping:!1})}catch(c){continue}for(y=0;y<=9;y++){let c=b.format(y);[...c].length!==1||x.has(c)||x.set(c,{nu:a,v:y})}}var S=/^(m{0,3})(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})$/i;document.readyState==="complete"?P():window.addEventListener("load",P,{once:!0})}})();
+</script><script data-bard-injected="true">
+(function() {
+  async function fetchFifeImageBlobUsingAlr(urlString) {
+    if (urlString.startsWith('blob:') || urlString.startsWith('data:')) {
+      throw new Error('Input URL is already a blob or data URL.');
+    }
+    var url = new URL(urlString, window.location.href);
+    url.searchParams.set('alr', 'yes');
+    for (var i = 0; i < 5; i++) {
+      var response = await fetch(url.toString(), {credentials: 'include'});
+      if (!response.ok) {
+        throw new Error('Fetch received not OK response: ' + response.status);
+      }
+      var contentType = response.headers.get('content-type');
+      if (!contentType || !contentType.startsWith('text/plain')) {
+        var blob = await response.blob();
+        if (blob.size > 0 && blob.type.startsWith('image/')) {
+          return blob;
+        }
+        throw new Error('Fetched blob is not a valid image.');
+      }
+      url = new URL(await response.text());
+    }
+    throw new Error('Exceeded maximum number of redirects.');
+  }
+
+  async function updateImageSourcesUsingAlr() {
+    var imgs = Array.from(document.querySelectorAll('img'));
+    await Promise.all(imgs.map(async function(img) {
+      if (img.src && img.src.includes('googleusercontent')) {
+        try {
+          var blob = await fetchFifeImageBlobUsingAlr(img.src);
+          img.src = URL.createObjectURL(blob);
+        } catch (e) {}
+      }
+    }));
+
+    var elements = document.querySelectorAll('[style*="googleusercontent"]');
+    var urlRegex = /url\((['"]?)(https?:\/\/.*?googleusercontent.*?)\1\)/;
+    await Promise.all(Array.from(elements).map(async function(el) {
+      var bg = el.style.backgroundImage;
+      var match = bg ? bg.match(urlRegex) : null;
+      if (match && match[2]) {
+        try {
+          var blob = await fetchFifeImageBlobUsingAlr(match[2]);
+          var blobUrl = URL.createObjectURL(blob);
+          el.style.backgroundImage = bg.replace(match[2], blobUrl);
+        } catch (e) {}
+      }
+    }));
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', updateImageSourcesUsingAlr);
+  } else {
+    updateImageSourcesUsingAlr();
+  }
+})();
+</script></body></html>
