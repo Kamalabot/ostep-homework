@@ -1,0 +1,58 @@
+// Section 7.3: Sorting, Stacks, Queues & Data Structures (17–22)
+
+// 17. Insertion sort in-place
+fn insertion_sort(mut a: [i64]) {
+    for i in 1..a.len() {
+        let key = a[i]
+        let mut j = i
+        while j > 0 && a[j - 1] > key { a[j] = a[j - 1]; j = j - 1 }
+        a[j] = key
+    }
+}
+
+// 18. Valid balanced parentheses (stack)
+fn valid_parens(s: [u8]) -> bool {
+    let mut st: Vec<u8> = Vec.new()
+    for ch in s {
+        if ch == b'(' || ch == b'[' || ch == b'{' { st.push(ch) }
+        else {
+            match st.pop() {
+                Option.Some(b'(') if ch == b')' => {},
+                Option.Some(b'[') if ch == b']' => {},
+                Option.Some(b'{') if ch == b'}' => {},
+                _ => return false,
+            }
+        }
+    }
+    st.len() == 0
+}
+
+// 19. Fixed-capacity Ring Buffer
+struct RingBuf { data: Vec<u8>, head: u64, tail: u64, cap: u64 }
+impl RingBuf {
+    fn push(mut self, v: u8) -> bool {
+        let next = (self.tail + 1) % self.cap
+        if next == self.head { return false }
+        self.data[self.tail] = v; self.tail = next; true
+    }
+    fn pop(mut self) -> Option<u8> {
+        if self.head == self.tail { return Option.None }
+        let v = self.data[self.head]
+        self.head = (self.head + 1) % self.cap
+        Option.Some(v)
+    }
+}
+
+// 20. Min-Stack (O(1) get_min)
+struct MinStack { vals: Vec<i64>, mins: Vec<i64> }
+impl MinStack {
+    fn push(mut self, x: i64) {
+        self.vals.push(x)
+        let m = match self.mins.last() {
+            Option.Some(cur) if cur < x => cur,
+            _ => x,
+        }
+        self.mins.push(m)
+    }
+    fn min(self) -> Option<i64> { self.mins.last() }
+}

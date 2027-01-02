@@ -1,0 +1,58 @@
+// Section 7.2: Arrays, Two Pointers, Sliding Window & Hashing (9–16)
+
+// 9. Binary search (sorted slice)
+fn binary_search(a: [i64], target: i64) -> Option<u64> {
+    let mut lo: u64 = 0
+    let mut hi: u64 = a.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if a[mid] == target { return Option.Some(mid) }
+        if a[mid] < target { lo = mid + 1 } else { hi = mid }
+    }
+    Option.None
+}
+
+// 10. Two Sum (HashMap lookup)
+fn two_sum(nums: [i64], target: i64) -> Option<(u64, u64)> {
+    let mut seen: Map<i64, u64> = Map.new()
+    for i in 0..nums.len() {
+        let need = target - nums[i]
+        match seen.get(need) {
+            Option.Some(j) => return Option.Some((j, i)),
+            Option.None    => seen.insert(nums[i], i),
+        }
+    }
+    Option.None
+}
+
+// 11. Maximum subarray sum (Kadane's algorithm)
+fn max_subarray(a: [i64]) -> i64 {
+    let mut best = a[0]
+    let mut cur = a[0]
+    for i in 1..a.len() {
+        cur = if cur + a[i] > a[i] { cur + a[i] } else { a[i] }
+        if cur > best { best = cur }
+    }
+    best
+}
+
+// 12. Sliding window: max sum of size k
+fn max_window_sum(a: [i64], k: u64) -> i64 {
+    let mut win: i64 = 0
+    for i in 0..k { win = win + a[i] }
+    let mut best = win
+    for i in k..a.len() {
+        win = win + a[i] - a[i - k]
+        if win > best { best = win }
+    }
+    best
+}
+
+// 13. Single unique number (XOR trick)
+fn single_number(a: [u64]) -> u64 {
+    let mut x: u64 = 0
+    for v in a { x = x ^ v }
+    x
+}
+
+// 14. Move zeros to end in-place

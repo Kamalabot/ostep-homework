@@ -1,0 +1,58 @@
+// Section 7.4: Graphs, Dynamic Programming & Recursion (23–28)
+
+// 23. Iterative Fibonacci (O(1) space)
+fn fib(n: u64) -> u64 {
+    let mut a: u64 = 0; let mut b: u64 = 1
+    for _ in 0..n { let t = a + b; a = b; b = t }
+    a
+}
+
+// 24. Climbing Stairs (DP)
+fn climb_stairs(n: u64) -> u64 { fib(n + 1) }
+
+// 25. Coin Change (minimum coins, bottom-up DP)
+fn coin_change(coins: [u64], amount: u64) -> Option<u64> {
+    let inf = amount + 1
+    let mut dp = Vec.filled(amount + 1, inf)
+    dp[0] = 0
+    for a in 1..(amount + 1) {
+        for c in coins {
+            if c <= a && dp[a - c] + 1 < dp[a] { dp[a] = dp[a - c] + 1 }
+        }
+    }
+    if dp[amount] > amount { Option.None } else { Option.Some(dp[amount]) }
+}
+
+// 26. 0/1 Knapsack (1D DP table)
+fn knapsack(weights: [u64], values: [u64], cap: u64) -> u64 {
+    let mut dp = Vec.filled(cap + 1, 0u64)
+    for i in 0..weights.len() {
+        let mut w = cap
+        while w >= weights[i] {
+            let cand = dp[w - weights[i]] + values[i]
+            if cand > dp[w] { dp[w] = cand }
+            if w == 0 { break }
+            w = w - 1
+        }
+    }
+    dp[cap]
+}
+
+// 27. Breadth-First Search (BFS shortest hop distance)
+fn bfs_dist(adj: [Vec<u64>], start: u64) -> Vec<i64> {
+    let mut dist = Vec.filled(adj.len(), -1i64)
+    let mut q: Vec<u64> = Vec.new()
+    dist[start] = 0; q.push(start)
+    let mut head: u64 = 0
+    while head < q.len() {
+        let u = q[head]; head = head + 1
+        for v in adj[u] {
+            if dist[v] == -1 { dist[v] = dist[u] + 1; q.push(v) }
+        }
+    }
+    dist
+}
+
+// 28. Prefix Sum Range Query
+fn prefix_sums(a: [i64]) -> Vec<i64> {
+    let mut p = Vec.filled(a.len() + 1, 0i64)

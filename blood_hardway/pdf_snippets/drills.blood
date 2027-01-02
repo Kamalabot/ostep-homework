@@ -1,0 +1,41 @@
+// Section 1: Language Fundamentals - Drills 3 to 5
+
+// Drill 3: Structs, Enums & Exhaustive Pattern Matching
+// [illustrative v0.0.x]
+enum ParseState {
+    Pending,
+    Ready(u64),
+    Failed(str),
+}
+
+fn describe(s: ParseState) -> str {
+    match s {
+        ParseState.Pending => "waiting",
+        ParseState.Ready(n) => "processed",
+        ParseState.Failed(e) => e,
+    }
+}
+
+// Drill 4: Ownership in Practice (borrow, mut, move, defer)
+// [illustrative v0.0.x]
+fn inspect(buf: Vec<u8>) -> u64 { buf.len() } // read-only borrow
+fn push_byte(mut buf: Vec<u8>, b: u8) { buf.push(b) } // exclusive mutable borrow
+fn consume(move buf: Vec<u8>) { /* dropped at end */ } // ownership transfer
+
+fn demo() {
+    let mut data = Vec.new()
+    push_byte(mut data, 0x41)
+    let n = inspect(data) // still owned by `demo`
+    consume(move data) // `data` is now invalid here
+}
+
+// Drill 5: Typed Error Handling (fails, ?, ??)
+fn load_port(raw: str) -> u64 {
+    // Fallback to 8080 if parsing fails (no exception unwinding)
+    std.num.parse_u64(raw.trim()) ?? 8080
+}
+
+fn read_config(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let text = std.sys.Fs.read_text(path)? // propagates IoError on failure
+    text
+}

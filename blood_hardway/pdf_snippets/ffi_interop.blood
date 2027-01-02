@@ -1,0 +1,11 @@
+// Section 4.1: Calling C from Blood & Exporting Blood to C
+
+// 1. Blood importing C (must list "stats_mean" in package.blood ffi.symbols)
+extern service Stats {
+    fn mean(xs: [f64]) -> f64 = "stats_mean"
+}
+
+// 2. Blood exporting C symbol + generating portable header (BLOOD_ALIGNAS)
+@export("add_u64")
+pub fn add_u64(a: u64, b: u64) -> u64 { a + b }
+// Build: blood build PKG --emit cdylib --emit-header out.h

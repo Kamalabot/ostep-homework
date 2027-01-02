@@ -1,0 +1,58 @@
+// Section 7.1: Strings, Math & Bit Manipulation (1–8)
+
+// 1. Reverse a byte slice in-place
+fn reverse_bytes(mut s: [u8]) {
+    let mut l: u64 = 0
+    let mut r: u64 = if s.len() == 0 { 0 } else { s.len() - 1 }
+    while l < r {
+        let tmp = s[l]; s[l] = s[r]; s[r] = tmp
+        l = l + 1; r = r - 1
+    }
+}
+
+// 2. Palindrome check
+fn is_palindrome(s: [u8]) -> bool {
+    let mut l: u64 = 0
+    let mut r: u64 = s.len()
+    while l < r {
+        r = r - 1
+        if s[l] != s[r] { return false }
+        l = l + 1
+    }
+    true
+}
+
+// 3. FizzBuzz classifier
+fn fizzbuzz(n: u64) -> str {
+    if n % 15 == 0 { "FizzBuzz" }
+    else if n % 3 == 0 { "Fizz" }
+    else if n % 5 == 0 { "Buzz" }
+    else { "Number" }
+}
+
+// 4. Greatest Common Divisor (Euclidean)
+fn gcd(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 { let t = a % b; a = b; b = t }
+    a
+}
+
+// 5. Primality test
+fn is_prime(n: u64) -> bool {
+    if n < 2 { return false }
+    let mut d: u64 = 2
+    while d * d <= n {
+        if n % d == 0 { return false }
+        d = d + 1
+    }
+    true
+}
+
+// 6. Fast modular exponentiation (a^e mod m)
+fn mod_pow(mut base: u64, mut exp: u64, m: u64) -> u64 {
+    let mut res: u64 = 1
+    base = base % m
+    while exp > 0 {
+        if (exp & 1) == 1 { res = (res * base) % m }
+        base = (base * base) % m
+        exp = exp >> 1
+    }

@@ -1,0 +1,157 @@
+namespace app2.main
+
+// ---------------------------------------------------------------------------
+// 1. Enums & Exhaustive Pattern Matching (from Drill 3)
+// ---------------------------------------------------------------------------
+enum ParseState {
+    Pending,
+    Ready(u64),
+    Failed(str),
+}
+
+fn describe(s: ParseState) -> str {
+    match s {
+        ParseState.Pending => "waiting",
+        ParseState.Ready(n) => "processed $n bytes",
+        ParseState.Failed(e) => "error: $e",
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Ownership: borrow, mut, move (from Drill 4 & Exercise 5)
+// ---------------------------------------------------------------------------
+fn push_tag(mut tags: Vec<str>, move tag: str) {
+    tags.push(move tag)
+}
+
+fn count_tags(tags: Vec<str>) -> u64 {
+    tags.len()
+}
+
+// ---------------------------------------------------------------------------
+// 3. Conditionals & Loops (from Exercises 3 & 4)
+// ---------------------------------------------------------------------------
+fn classify(score: u64) -> str {
+    if score >= 90 { "A" }
+    else if score >= 75 { "B" }
+    else { "C" }
+}
+
+fn sum_to(n: u64) -> u64 {
+    let acc: u64 = 0
+    let i: u64 = 1
+    while i <= n {
+        acc = acc + i
+        i = i + 1
+    }
+    acc
+}
+
+// ---------------------------------------------------------------------------
+// 4. Structs, Encapsulation, Methods & Composition (from Exercises 6, 7 & 8)
+// ---------------------------------------------------------------------------
+pub struct BankAccount {
+    owner: str,
+    balance: u64,
+}
+
+pub fn BankAccount.new(move owner: str, opening: u64) -> BankAccount {
+    BankAccount { owner: move owner, balance: opening }
+}
+
+pub fn BankAccount.deposit(mut acc: BankAccount, amount: u64) {
+    acc.balance = acc.balance + amount
+}
+
+pub fn BankAccount.withdraw(mut acc: BankAccount, amount: u64) -> bool {
+    if amount > acc.balance { return false }
+    acc.balance = acc.balance - amount
+    true
+}
+
+pub fn BankAccount.balance(acc: BankAccount) -> u64 {
+    acc.balance
+}
+
+// ---------------------------------------------------------------------------
+// 5. Polymorphism via Tagged Enums (from Exercise 9)
+// ---------------------------------------------------------------------------
+enum Shape {
+    Circle(f64),
+    Rect(f64, f64),
+}
+
+fn area(s: Shape) -> f64 {
+    match s {
+        Shape.Circle(r) => 3.14159265 * r * r,
+        Shape.Rect(w, h) => w * h,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 6. Algorithms (from Section 7: Problems 5 & 23)
+// ---------------------------------------------------------------------------
+fn is_prime(n: u64) -> bool {
+    if n < 2 { return false }
+    let d: u64 = 2
+    while d * d <= n {
+        if n % d == 0 { return false }
+        d = d + 1
+    }
+    true
+}
+
+fn fib(n: u64) -> u64 {
+    let a: u64 = 0
+    let b: u64 = 1
+    for _ in 0..n {
+        let t = a + b
+        a = b
+        b = t
+    }
+    a
+}
+
+// ---------------------------------------------------------------------------
+// Entry Point: Calls each snippet and prints outputs so you can trace them
+// ---------------------------------------------------------------------------
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        std.sys.Stdio.write_out("=== Blood Arch Guide: Runnable Code Walkthrough ===\n\n")?
+
+        // 1. Enums & match
+        let s1 = describe(ParseState.Pending)
+        let s2 = describe(ParseState.Ready(42))
+        let s3 = describe(ParseState.Failed("bad header"))
+        std.sys.Stdio.write_out("[1. Enum/Match] Pending=$s1 | Ready=$s2 | Failed=$s3\n")?
+
+        // 2. Ownership (mut borrow + move)
+        let tags: Vec<str> = Vec.new()
+        push_tag(mut tags, move "systems")
+        push_tag(mut tags, move "blood")
+        let n_tags = count_tags(tags)
+        std.sys.Stdio.write_out("[2. Ownership] tag count after mut/move = $n_tags\n")?
+
+        // 3. Conditionals & Loops
+        let grade = classify(88)
+        let sum10 = sum_to(10)
+        std.sys.Stdio.write_out("[3. Control Flow] classify(88)=$grade | sum_to(10)=$sum10\n")?
+
+        // 4. Struct & Methods (BankAccount)
+        let acc = BankAccount.new(move "Alice", 100)
+        acc.deposit(50)
+        let ok = acc.withdraw(30)
+        let bal = acc.balance()
+        std.sys.Stdio.write_out("[4. Struct/Impl] BankAccount(Alice) withdraw(30)=$ok | balance=$bal\n")?
+
+        // 5. Tagged Enum Polymorphism (Shape)
+        let c_area = area(Shape.Circle(2.0))
+        let r_area = area(Shape.Rect(3.0, 4.0))
+        std.sys.Stdio.write_out("[5. Shape Area] Circle(2.0)=$c_area | Rect(3.0,4.0)=$r_area\n")?
+
+        // 6. Algorithms (is_prime & fib)
+        let p29 = is_prime(29)
+        let f10 = fib(10)
+        std.sys.Stdio.write_out("[6. Algorithms] is_prime(29)=$p29 | fib(10)=$f10\n")?
+    }
+}

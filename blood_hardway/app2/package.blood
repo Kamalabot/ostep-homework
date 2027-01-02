@@ -1,0 +1,6 @@
+Package {
+    name: "app2"
+    entry: "app2.main"
+    caps: [.Stdio]
+    deps: []
+}

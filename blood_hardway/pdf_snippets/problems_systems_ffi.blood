@@ -1,0 +1,55 @@
+// Section 7.5: Systems, Effects, Concurrency, Verification & FFI (29–35)
+
+// 29. Safe file line counter (typed Fs effect)
+fn count_lines(path: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    let text = std.sys.Fs.read_text(path)?
+    text.lines().count()
+}
+
+// 30. Deterministic time-window expiry check (typed Clock effect)
+fn is_expired(expires_at_ms: u64) -> bool needs { std.time.Clock } {
+    std.time.Clock.now_ms() >= expires_at_ms
+}
+
+// 31. Retry with backoff (structured error handling)
+fn fetch_with_retry(url: str, attempts: u64) -> str needs { std.http.Client } fails { std.http.Error } {
+    let mut i: u64 = 0
+    while i + 1 < attempts {
+        match std.http.Client.get(url) {
+            Ok(body) => return body,
+            Err(_) => i = i + 1,
+        }
+    }
+    std.http.Client.get(url)?
+}
+
+// 32. Hedged replica request (`race_ok` structured concurrency)
+fn fetch_fastest(a: str, b: str) -> str needs { std.http.Client } fails { std.http.Error } {
+    race_ok {
+        { std.http.Client.get(a)? },
+        { std.http.Client.get(b)? },
+    }
+}
+
+// 33. Parallel fan-out (`all` structured concurrency)
+fn fetch_pair(a: str, b: str) -> (str, str) needs { std.http.Client } fails { std.http.Error } {
+    all {
+        { std.http.Client.get(a)? },
+        { std.http.Client.get(b)? },
+    }
+}
+
+// 34. Property-based round-trip test with shrinking
+test "rle round-trip" (seed: u64, mut random: std.Tape) {
+    let n = random.pick(64)
+    let mut buf: Vec<u8> = Vec.new()
+    for _ in 0..n { buf.push(random.pick(4) as u8) }
+    let encoded = rle_encode(buf)
+    let mut total: u64 = 0
+    for (_, cnt) in encoded { total = total + cnt }
+    assert total == buf.len()
+}
+
+// 35. C ABI struct + exported function (`--emit cdylib --emit-header`)
+@derive(abi.C)
+pub struct Vec2 { pub x: f64, pub y: f64 }

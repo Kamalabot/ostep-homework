@@ -1,0 +1,94 @@
+// Section 6: Learn Blood the Hard Way: Progressive Exercises (Printing to OOP)
+
+// Exercise 1: Printing & Explicit I/O Capability
+fn main() needs { std.sys.Io } fails { std.sys.IoError } {
+    std.sys.Io.println("Hello, silicon!")?
+}
+
+// Exercise 2: Variables, Immutability & Arithmetic
+fn main() needs { std.sys.Io } fails { std.sys.IoError } {
+    let base: u64 = 10
+    let mut total: u64 = base * 3
+    total = total + 12
+    std.sys.Io.println(std.fmt.format("total = {}", total))?
+}
+
+// Exercise 3: Conditionals & Expression Returns
+fn classify(score: u64) -> str {
+    if score >= 90 { "A" }
+    else if score >= 75 { "B" }
+    else { "C" }
+}
+
+// Exercise 4: Loops (while & for) & Accumulation
+fn sum_to(n: u64) -> u64 {
+    let mut acc: u64 = 0
+    let mut i: u64 = 1
+    while i <= n {
+        acc = acc + i
+        i = i + 1
+    }
+    acc
+}
+
+// Exercise 5: Ownership Transfer (borrow, mut, move)
+fn push_tag(mut tags: Vec<str>, move tag: str) {
+    tags.push(move tag)
+}
+fn count_tags(tags: Vec<str>) -> u64 { tags.len() }
+
+// Exercise 6: Structs & Encapsulation (OOP State)
+pub struct BankAccount {
+    owner: str,
+    balance: u64, // private field: only methods in this module mutate it
+}
+
+// Exercise 7: Associated Methods (impl Blocks)
+impl BankAccount {
+    pub fn new(owner: str, opening: u64) -> BankAccount {
+        BankAccount { owner: owner, balance: opening }
+    }
+    pub fn deposit(mut self, amount: u64) {
+        self.balance = self.balance + amount
+    }
+    pub fn withdraw(mut self, amount: u64) -> bool {
+        if amount > self.balance { return false }
+        self.balance = self.balance - amount
+        true
+    }
+    pub fn balance(self) -> u64 { self.balance }
+}
+
+// Exercise 8: Composition Over Inheritance
+struct AuditLog { entries: Vec<str> }
+struct AuditedAccount {
+    account: BankAccount, // composed state instead of subclassing
+    log: AuditLog,
+}
+impl AuditedAccount {
+    fn deposit_logged(mut self, amount: u64) {
+        self.account.deposit(amount)
+        self.log.entries.push("deposit")
+    }
+}
+
+// Exercise 9: Polymorphism via Tagged Enums
+enum Shape {
+    Circle(f64),
+    Rect(f64, f64),
+}
+fn area(s: Shape) -> f64 {
+    match s {
+        Shape.Circle(r) => 3.14159265 * r * r,
+        Shape.Rect(w, h) => w * h,
+    }
+}
+
+// Exercise 10: Polymorphism via Interfaces / Services (needs & provide)
+service Notifier {
+    fn send(msg: str) fails { std.sys.IoError }
+}
+fn alert_low_balance(acc: BankAccount) needs { Notifier } fails { std.sys.IoError } {
+    if acc.balance() < 100 { Notifier.send("Low balance warning")? }
+}
+// Swap ConsoleNotifier vs. FakeNotifier in tests using `provide { ... }`
