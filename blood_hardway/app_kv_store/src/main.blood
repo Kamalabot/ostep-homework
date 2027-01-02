@@ -1,0 +1,87 @@
+namespace app_kv_store.main
+
+pub fn load_dotenv_settings(env_text: str) -> (str, str) fails { config.Error } {
+    let snap = config.parse_dotenv_config(env_text, ".env")?
+    let entries = config.dotenv.parse(env_text, ".env")?
+    let db_dir = "kv_data"
+    let namespace_tag = "prod"
+    for e in entries {
+        if e.key == "KV_DIR" { db_dir = e.value.clone() }
+        if e.key == "KV_NAMESPACE" { namespace_tag = e.value.clone() }
+    }
+    let _ = snap
+    (db_dir, namespace_tag)
+}
+
+pub fn run_kv_session(dir: str, ns_tag: str) needs { std.sys.Fs, std.sys.Stdio } fails { kv.Error, std.sys.IoError, std.Malformed } {
+    let db = kv.KvDb.open(dir)?
+    defer kv.KvDb.close_quiet(move db)
+
+    let batch = kv.WriteBatch.new()
+    batch.put(std.bytes.of_str("$ns_tag:session:101"), std.bytes.of_str("{\"user\":\"alice\",\"role\":\"admin\"}"))
+    batch.put(std.bytes.of_str("$ns_tag:session:102"), std.bytes.of_str("{\"user\":\"bob\",\"role\":\"viewer\"}"))
+    batch.put(std.bytes.of_str("$ns_tag:feature:dark_ui"), std.bytes.of_str("enabled"))
+    db.write_batch(batch)?
+
+    db.put(std.bytes.of_str("$ns_tag:session:102"), std.bytes.of_str("{\"user\":\"bob\",\"role\":\"editor\"}"))?
+    db.delete(std.bytes.of_str("$ns_tag:feature:dark_ui"))?
+    db.flush()?
+
+    std.sys.Stdio.write_out("=== app_kv_store: Embedded LSM KV + Config ===\n")?
+    if db.get(std.bytes.of_str("$ns_tag:session:102"))? is .Some(b) {
+        let s = std.text.from_utf8(b)?
+        std.sys.Stdio.write_out("  Updated session:102 = $s\n")?
+    }
+
+    let prefix = std.bytes.of_str("$ns_tag:")
+    let entries = db.scan(.Some(prefix), .None)?
+    let st = db.stats()
+    std.sys.Stdio.write_out("  Scanned ${entries.len()} live keys (next_seq=${st.next_seq}, mem_entries=${st.mem_entries}):\n")?
+    for item in entries {
+        let k = std.text.from_utf8(item.key)?
+        let v = std.text.from_utf8(item.value)?
+        std.sys.Stdio.write_out("    $k => $v\n")?
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            let env_text = "KV_DIR=kv_data\nKV_NAMESPACE=studio\n"
+            let (dir, ns_tag) = load_dotenv_settings(env_text)?
+            run_kv_session(dir, ns_tag)?
+            0
+        } catch {
+            config.Error { issues } => {
+                std.sys.Stdio.eprintln("config error: ${issues.len()} issue(s)")
+                1
+            }
+            std.sys.IoError { path, kind } => {
+                std.sys.Stdio.eprintln("io error ($path): $kind")
+                1
+            }
+            std.Malformed { at } => {
+                std.sys.Stdio.eprintln("utf8 error at $at")
+                1
+            }
+            e => {
+                std.sys.Stdio.eprintln("kv error: $e")
+                1
+            }
+        }
+    }
+}
+
+test "kv batch write, delete, and prefix scan over MemFs" {
+    provide { std.sys.MemFs } {
+        let db = kv.KvDb.open("mem_kv")?
+        defer kv.KvDb.close_quiet(move db)
+        let batch = kv.WriteBatch.new()
+        batch.put(b"cfg:theme", b"dark")
+        batch.put(b"cfg:port", b"8080")
+        db.write_batch(batch)?
+        db.delete(b"cfg:port")?
+        assert db.get(b"cfg:theme")? == .Some(b"dark".to_vec())
+        assert db.get(b"cfg:port")? is .None
+    }
+}

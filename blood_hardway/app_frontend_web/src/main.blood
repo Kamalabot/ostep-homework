@@ -1,0 +1,86 @@
+namespace app_frontend_web.main
+
+pub fn render_dashboard(title: str, subtitle: str) -> str {
+    let safe_title = html.escape_text(title)
+    let safe_sub = html.escape_text(subtitle)
+    "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>$safe_title</title><style>body{font-family:system-ui,sans-serif;max-width:720px;margin:2rem auto;background:#0f172a;color:#e2e8f0}.card{background:#1e293b;padding:1rem 1.25rem;border-radius:10px;margin-top:1rem}button{background:#38bdf8;color:#0f172a;border:0;padding:.5rem 1rem;border-radius:6px;font-weight:600;cursor:pointer}</style></head><body><h1>$safe_title</h1><p>$safe_sub</p><div class=\"card\"><h3>Interactive Frontend Widget</h3><p id=\"status\">Click below to fetch JSON from /api/metrics</p><button onclick=\"fetch('/api/metrics').then(r=>r.json()).then(d=>document.getElementById('status').textContent=JSON.stringify(d))\">Refresh Metrics</button></div></body></html>"
+}
+
+layer FrontendWebApp: http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(http.Method.Get, "/", 0u32)?
+        b.add(http.Method.Get, "/api/metrics", 1u32)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(res) {
+            return res
+        }
+        match req.route_id() {
+            0u32 => {
+                let page = render_dashboard("Blood Frontend Studio", "Served directly from Blood http.App + html escaping")
+                http.Response.html(200u16, html.Html.raw_trusted(move page))
+            },
+            1u32 => {
+                http.Response.ok("{\"active_scenes\":4,\"fps\":60,\"backend\":\"blood\"}")
+                    .with_content_type("application/json")
+            },
+            _ => http.Response.status(404u16),
+        }
+    }
+}
+
+pub fn body_text(res: http.Response) -> str {
+    match res.body {
+        http.Body.Text(s) => s.clone(),
+        http.Body.Bytes(b) => std.text.from_utf8(b) ?? "",
+        http.Body.Empty | http.Body.SizedEmpty(_) => "",
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, FrontendWebApp } {
+        let args = std.os.args()
+        if args.len() > 0 && args[0] == "--serve" {
+            std.sys.Stdio.write_out("Frontend server listening on http://127.0.0.1:8082 (Ctrl+C to stop)\n") catch { _ => {} }
+            try {
+                http.serve(8082u16)?
+                return 0
+            } catch {
+                std.sys.IoError { path, kind } => {
+                    std.sys.Stdio.eprintln("io error ($path): $kind")
+                    return 1
+                }
+                _ => {
+                    std.sys.Stdio.eprintln("route conflict")
+                    return 1
+                }
+            }
+        }
+        try {
+            std.sys.Stdio.write_out("=== app_frontend_web: HTML Frontend + JSON Endpoint ===\n")?
+            let home = http.call(http.Method.Get, "/")
+            let metrics = http.call(http.Method.Get, "/api/metrics")
+            std.sys.Stdio.write_out("  GET / -> HTTP ${home.status} (${body_text(home).len()} bytes HTML)\n")?
+            std.sys.Stdio.write_out("  GET /api/metrics -> HTTP ${metrics.status}: ${body_text(metrics)}\n")?
+            std.sys.Stdio.write_out("  Tip: run with --serve to open http://127.0.0.1:8082 in your browser!\n")?
+            0
+        } catch {
+            std.sys.IoError { path, kind } => {
+                std.sys.Stdio.eprintln("io error ($path): $kind")
+                1
+            }
+        }
+    }
+}
+
+test "frontend web renders escaped HTML and metrics JSON" {
+    provide { FrontendWebApp } {
+        let page = http.call(http.Method.Get, "/")
+        assert page.status == 200u16
+        assert body_text(page).contains("Blood Frontend Studio")
+        let api = http.call(http.Method.Get, "/api/metrics")
+        assert api.status == 200u16
+        assert body_text(api).contains("\"fps\":60")
+    }
+}

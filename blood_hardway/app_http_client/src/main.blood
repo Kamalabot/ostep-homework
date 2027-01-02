@@ -1,0 +1,99 @@
+namespace app_http_client.main
+
+@derive(std.Json)
+pub struct RepoInfo {
+    name: str,
+    status: str,
+}
+
+pub fn fetch_endpoint(path: str) -> (u16, str) needs { http.Client } fails { http.ClientError } {
+    let resp = http.Client.get(path)?
+    let text = resp.text()?
+    (resp.status, text)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        std.sys.Stdio.write_out("=== app_http_client: External HTTP API Client (BaseUrl + Retry + TLS) ===\n") catch { _ => return 1 }
+
+        // Check if user passed a live URL as CLI arg (e.g. app_http_client.exe http://127.0.0.1:8081/health)
+        let args = std.os.args()
+        if args.len() > 0 {
+            let target = args[0].clone()
+            let res: std.Result<(u16, str), http.ClientError> = try {
+                provide {
+                    tls.Unaudited,
+                    std.tasks.PoolTasks,
+                    http.DnsLookup,
+                    std.sys.Net.Live,
+                    std.sys.Poll.Live,
+                    std.sys.Clock.Live,
+                    std.sys.Random.Live,
+                    std.sys.TlsRoots.Live,
+                    http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }),
+                    http.Client.Retry(http.RetryConfig { schedule: schedule.recurs(2u64) }),
+                } {
+                    fetch_endpoint(target)?
+                }
+            }
+            match res {
+                .Ok { value: (status, body) } => {
+                    std.sys.Stdio.write_out("Live GET $target -> HTTP $status\n$body\n") catch { _ => {} }
+                    return 0
+                }
+                .Err { error: err } => {
+                    std.sys.Stdio.eprintln("Live HTTP error: ${err.describe()}")
+                    return 1
+                }
+            }
+        }
+
+        // Default offline-safe demonstration using Client.Stub + BaseUrl + DefaultHeader + Retry
+        let stub_cfg = http.ClientStubConfig.empty()
+            .with_default_reply(http.StubReply.Ok { status: 200u16, body: b"{\"name\":\"blood\",\"status\":\"ok\"}".to_vec() })
+        provide {
+            http.Client.Stub(move stub_cfg),
+            http.Client.BaseUrl("https://api.example.test"),
+            http.Client.DefaultHeader("User-Agent", "blood-app-http-client/0.1"),
+            http.Client.Retry(http.RetryConfig { schedule: schedule.recurs(1u64) }),
+        } {
+            try {
+                let (status, body) = fetch_endpoint("/v1/status")?
+                let parsed = std.json.decode<RepoInfo>(body)?
+                std.sys.Stdio.write_out("  Stubbed GET https://api.example.test/v1/status -> HTTP $status\n")?
+                std.sys.Stdio.write_out("  Decoded JSON: name=${parsed.name}, status=${parsed.status}\n")?
+                std.sys.Stdio.write_out("  Tip: pass any live URL as an argument to hit a real server!\n")?
+                0
+            } catch {
+                http.ClientError.Request { .. } | http.ClientError.Response { .. } => {
+                    std.sys.Stdio.eprintln("http client error")
+                    1
+                }
+                std.json.Bad { .. } => {
+                    std.sys.Stdio.eprintln("json decode error")
+                    1
+                }
+                std.sys.IoError { path, kind } => {
+                    std.sys.Stdio.eprintln("io error ($path): $kind")
+                    1
+                }
+            }
+        }
+    }
+}
+
+test "http client layers BaseUrl + DefaultHeader + Stub" {
+    let stub_cfg = http.ClientStubConfig.empty()
+        .with_default_reply(http.StubReply.Ok { status: 200u16, body: b"{\"name\":\"blood\",\"status\":\"healthy\"}".to_vec() })
+    provide {
+        http.Client.Stub(move stub_cfg),
+        http.Client.BaseUrl("https://api.example.test"),
+        http.Client.DefaultHeader("Accept", "application/json"),
+    } {
+        let (status, body) = fetch_endpoint("/health")?
+        assert status == 200u16
+        let info = std.json.decode<RepoInfo>(body)?
+        assert info.name == "blood"
+        assert info.status == "healthy"
+    }
+}

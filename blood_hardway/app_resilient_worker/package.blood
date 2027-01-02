@@ -1,0 +1,6 @@
+Package {
+    name: "app_resilient_worker"
+    entry: "app_resilient_worker.main"
+    caps: [.Stdio, .Clock, .Scheduler, .Random]
+    deps: [Dep { name: "schedule", source: .Blood, caps: [.Clock] }, Dep { name: "ratelimit", source: .Blood }, Dep { name: "cache", source: .Blood }]
+}

@@ -1,0 +1,9 @@
+Package {
+    name: "app_blender_sdk"
+    entry: "app_blender_sdk.main"
+    caps: [.Stdio, .Fs]
+    ffi: Ffi {
+        symbols: ["blood_sdk_version", "blood_scale_vec3", "blood_analyze_mesh_bounds"]
+    }
+    deps: [Dep { name: "abi", source: .Blood }]
+}

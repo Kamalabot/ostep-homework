@@ -1,0 +1,82 @@
+// Package-level dependency resolution ("import") in Blood:
+// 1. Blood has NO `import` statement. External packages are declared in `package.blood`
+//    under `deps: [Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio] }]`
+//    and pinned to an exact Git commit + BLAKE3 hash in `package.lock`.
+// 2. Symbols from that dependency are referenced by their full qualified path (`bsqlite.*`),
+//    such as `bsqlite.Database`, `bsqlite.Database.open`, and `bsqlite.Error`.
+// 3. During `blood check` / `blood build`, the compiler mounts the cached `bsqlite` source tree
+//    from `%LOCALAPPDATA%\blood\cache\v1\pkgs\<blake3-hash>`, enforces `caps` bounds, and
+//    compiles reachable `bsqlite` functions directly into `app_db_sqlite.exe`.
+namespace app_db_sqlite.main
+
+pub fn init_schema(mut db: bsqlite.Database) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let _ = db.exec(
+        "CREATE TABLE IF NOT EXISTS assets (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, category TEXT NOT NULL, poly_count INTEGER NOT NULL, mass_kg REAL NOT NULL)"
+    )?
+}
+
+pub fn seed_assets(mut db: bsqlite.Database) -> i64 needs { std.sys.Fs } fails { bsqlite.Error } {
+    db.transaction(|mut tx: bsqlite.Database| -> i64 {
+        let _ = tx.exec_params(
+            "INSERT OR IGNORE INTO assets(name, category, poly_count, mass_kg) VALUES(?, ?, ?, ?)",
+            [.Text(b"hero_mech"), .Text(b"character"), .Int(48200), .Real(1250.5)]
+        )?
+        let _ = tx.exec_params(
+            "INSERT OR IGNORE INTO assets(name, category, poly_count, mass_kg) VALUES(?, ?, ?, ?)",
+            [.Text(b"cargo_crate"), .Text(b"prop"), .Int(640), .Real(82.0)]
+        )?
+        let _ = tx.exec_params(
+            "INSERT OR IGNORE INTO assets(name, category, poly_count, mass_kg) VALUES(?, ?, ?, ?)",
+            [.Text(b"orbital_ring"), .Text(b"environment"), .Int(185000), .Real(9400.25)]
+        )?
+        tx.total_changes()
+    })?
+}
+
+pub fn print_report(mut db: bsqlite.Database) needs { std.sys.Fs, std.sys.Stdio } fails { bsqlite.Error, std.sys.IoError } {
+    let rs = db.query("SELECT id, name, category, poly_count, mass_kg FROM assets ORDER BY poly_count DESC")?
+    std.sys.Stdio.write_out("=== app_db_sqlite: SQLite 3 Inventory Report (${rs.len()} rows) ===\n")?
+    for row in rs.rows {
+        let id = row.vals[0].as_i64() ?? 0
+        let name = row.vals[1].as_str() ?? "?"
+        let cat = row.vals[2].as_str() ?? "?"
+        let polys = row.vals[3].as_i64() ?? 0
+        let mass = row.vals[4].as_f64() ?? 0.0
+        std.sys.Stdio.write_out("  #$id | $name ($cat) | polys=$polys | mass=${mass}kg\n")?
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            // Qualified call into the `bsqlite` package declared in `package.blood`:
+            let db = bsqlite.Database.open_rw("inventory.db")?
+            defer bsqlite.Database.close(move db)
+            init_schema(mut db)?
+            let changes = seed_assets(mut db)?
+            std.sys.Stdio.write_out("Opened inventory.db (total_changes=$changes)\n")?
+            print_report(mut db)?
+            0
+        } catch {
+            std.sys.IoError { path, kind } => {
+                std.sys.Stdio.eprintln("io error ($path): $kind")
+                1
+            }
+            e => {
+                std.sys.Stdio.eprintln("sqlite error: $e")
+                1
+            }
+        }
+    }
+}
+
+test "in-memory sqlite transaction and query" {
+    provide { std.sys.MemFs } {
+        let db = bsqlite.Database.open_memory([], .Exclusive)?
+        defer bsqlite.Database.close(move db)
+        init_schema(mut db)?
+        let _ = seed_assets(mut db)?
+        let rs = db.query("SELECT COUNT(*) FROM assets WHERE poly_count > 1000")?
+        assert rs.cell(0, 0) is .Some(v) && v.as_i64() == .Some(2)
+    }
+}

@@ -1,0 +1,6 @@
+Package {
+    name: "app_telemetry_integration"
+    entry: "app_telemetry_integration.main"
+    caps: [.Stdio, .Fs, .Env, .Clock, .Random]
+    deps: [Dep { name: "config", source: .Blood, caps: [.Env, .Fs] }, Dep { name: "log", source: .Blood, caps: [.Clock, .Env, .Fs, .Stdio] }, Dep { name: "metrics", source: .Blood }, Dep { name: "otel", source: .Blood, caps: [.Clock, .Env, .Random] }, Dep { name: "csv", source: .Blood }, Dep { name: "mermaid", source: .Blood }]
+}

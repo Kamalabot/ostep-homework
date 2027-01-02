@@ -1,0 +1,127 @@
+namespace app_blender_sdk.main
+
+@repr(C) @derive(abi.C, Copy)
+pub struct Vec3 {
+    x: f64,
+    y: f64,
+    z: f64,
+}
+
+@repr(C) @derive(abi.C, Copy)
+pub struct MeshMetrics {
+    vertex_count: u64,
+    triangle_count: u64,
+    min_x: f64,
+    max_x: f64,
+    min_y: f64,
+    max_y: f64,
+    min_z: f64,
+    max_z: f64,
+    within_budget: u32,
+}
+
+// Plain Blood core helpers (callable from Blood, tests, and C-ABI wrappers)
+pub fn sdk_version() -> u32 {
+    100u32
+}
+
+pub fn scale_vec3(v: Vec3, factor: f64) -> Vec3 {
+    Vec3 { x: v.x * factor, y: v.y * factor, z: v.z * factor }
+}
+
+pub fn analyze_mesh_bounds(xs: [f64], ys: [f64], zs: [f64], tri_count: u64, poly_budget: u64) -> MeshMetrics {
+    let n = xs.len()
+    if n == 0u64 || ys.len() != n || zs.len() != n {
+        return MeshMetrics {
+            vertex_count: 0u64,
+            triangle_count: tri_count,
+            min_x: 0.0,
+            max_x: 0.0,
+            min_y: 0.0,
+            max_y: 0.0,
+            min_z: 0.0,
+            max_z: 0.0,
+            within_budget: if tri_count <= poly_budget { 1u32 } else { 0u32 },
+        }
+    }
+    let min_x = xs[0]
+    let max_x = xs[0]
+    let min_y = ys[0]
+    let max_y = ys[0]
+    let min_z = zs[0]
+    let max_z = zs[0]
+    for i in 1u64..n {
+        if xs[i] < min_x { min_x = xs[i] }
+        if xs[i] > max_x { max_x = xs[i] }
+        if ys[i] < min_y { min_y = ys[i] }
+        if ys[i] > max_y { max_y = ys[i] }
+        if zs[i] < min_z { min_z = zs[i] }
+        if zs[i] > max_z { max_z = zs[i] }
+    }
+    MeshMetrics {
+        vertex_count: n,
+        triangle_count: tri_count,
+        min_x: min_x,
+        max_x: max_x,
+        min_y: min_y,
+        max_y: max_y,
+        min_z: min_z,
+        max_z: max_z,
+        within_budget: if tri_count <= poly_budget { 1u32 } else { 0u32 },
+    }
+}
+
+// Exported C ABI symbols compiled into blood_blender_sdk.dll
+@export("blood_sdk_version")
+pub fn blood_sdk_version() -> u32 {
+    sdk_version()
+}
+
+@export("blood_scale_vec3")
+pub fn blood_scale_vec3(v: Vec3, factor: f64) -> Vec3 {
+    scale_vec3(v, factor)
+}
+
+@export("blood_analyze_mesh_bounds")
+pub fn blood_analyze_mesh_bounds(xs: [f64], ys: [f64], zs: [f64], tri_count: u64, poly_budget: u64) -> MeshMetrics {
+    analyze_mesh_bounds(xs, ys, zs, tri_count, poly_budget)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            let v = Vec3 { x: 1.5, y: -2.0, z: 4.0 }
+            let scaled = scale_vec3(v, 2.0)
+            let xs: [f64] = [-1.0, 1.0, 1.0, -1.0]
+            let ys: [f64] = [-1.0, -1.0, 1.0, 1.0]
+            let zs: [f64] = [0.0, 0.0, 2.5, 2.5]
+            let m = analyze_mesh_bounds(xs, ys, zs, 12u64, 50000u64)
+
+            let decl_v = abi.C.c_decl(Option<Vec3>.None)
+            let decl_m = abi.C.c_decl(Option<MeshMetrics>.None)
+            let hdr = abi.c_header("BLOOD_BLENDER_TYPES_H", [decl_v, decl_m])
+
+            std.sys.Stdio.write_out("=== app_blender_sdk: C-ABI DLL + Blender Python Bridge ===\n")?
+            std.sys.Stdio.write_out("  SDK version: ${sdk_version()}\n")?
+            std.sys.Stdio.write_out("  Scaled Vec3: (${scaled.x}, ${scaled.y}, ${scaled.z})\n")?
+            std.sys.Stdio.write_out("  MeshMetrics: verts=${m.vertex_count}, tris=${m.triangle_count}, Z=[${m.min_z}, ${m.max_z}], budget_ok=${m.within_budget}\n")?
+            std.sys.Stdio.write_out("  Generated C11 type header preview:\n$hdr\n")?
+            0
+        } catch {
+            std.sys.IoError { path, kind } => {
+                std.sys.Stdio.eprintln("io error ($path): $kind")
+                1
+            }
+        }
+    }
+}
+
+test "mesh bounds and scale helpers compute deterministic C ABI structs" {
+    let s = scale_vec3(Vec3 { x: 2.0, y: 3.0, z: 4.0 }, 0.5)
+    assert s.x == 1.0 && s.y == 1.5 && s.z == 2.0
+    let m = analyze_mesh_bounds([0.0, 3.0], [-2.0, 5.0], [1.0, 1.0], 12u64, 10u64)
+    assert m.vertex_count == 2u64
+    assert m.min_x == 0.0 && m.max_x == 3.0
+    assert m.min_y == -2.0 && m.max_y == 5.0
+    assert m.within_budget == 0u32
+}

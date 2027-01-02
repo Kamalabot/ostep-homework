@@ -1,0 +1,67 @@
+namespace app_frontend_desktop.main
+
+@derive(Copy, Eq)
+pub enum Msg {
+    ToggleRender,
+    AddFrame,
+    Reset,
+}
+
+@derive(Copy)
+pub struct StudioState {
+    live_render: bool = true,
+    frame_count: u64 = 1u64,
+}
+
+pub fn draw(s: StudioState, mut v: ui.View<Msg>) {
+    let status_text = if s.live_render { "Live GPU Sync: ON" } else { "Live GPU Sync: PAUSED" }
+    v.col("root", ui.Box { gap: 12.0, pad: ui.Insets.all(16.0) }) { mut v =>
+        v.label("Blood Native Desktop Frontend (pkg/ui)")
+        v.label("$status_text | Frames queued: ${s.frame_count}")
+        ui.kit.switch(mut v, "live", "Enable Live Render", s.live_render, Msg.ToggleRender, .Dark)
+        v.row("actions", ui.Box { gap: 8.0 }) { mut v =>
+            ui.kit.button(mut v, "add", "Queue Frame", ui.kit.ButtonStyle { kind: .Primary }, .Dark, Msg.AddFrame)
+            ui.kit.button(mut v, "rst", "Reset", ui.kit.ButtonStyle { kind: .Secondary }, .Dark, Msg.Reset)
+        }
+    }
+}
+
+pub fn on(mut s: StudioState, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    match move msg {
+        Msg.ToggleRender => s.live_render = !s.live_render,
+        Msg.AddFrame => s.frame_count = s.frame_count + 1u64,
+        Msg.Reset => {
+            s.live_render = false
+            s.frame_count = 0u64
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost } {
+        let args = std.os.args()
+        if args.len() > 0 && args[0] == "--headless" {
+            let st = StudioState {}
+            let cmds = ui.Cmds.new<Msg>()
+            on(mut st, Msg.AddFrame, mut cmds)
+            on(mut st, Msg.ToggleRender, mut cmds)
+            std.sys.Stdio.write_out("=== app_frontend_desktop (headless state check) ===\n") catch { _ => {} }
+            std.sys.Stdio.write_out("  live_render=${st.live_render}, frame_count=${st.frame_count}\n") catch { _ => {} }
+            return 0u8
+        }
+        std.sys.Stdio.write_out("Opening native Blood desktop window (close window to exit)...\n") catch { _ => {} }
+        ui.app.run("Blood Studio Control Panel", 440.0, 220.0, StudioState {}, draw, on)
+    }
+}
+
+test "desktop UI state reducer updates switch and frame count" {
+    let st = StudioState {}
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut st, Msg.AddFrame, mut cmds)
+    on(mut st, Msg.AddFrame, mut cmds)
+    assert st.frame_count == 3u64
+    on(mut st, Msg.ToggleRender, mut cmds)
+    assert !st.live_render
+    on(mut st, Msg.Reset, mut cmds)
+    assert st.frame_count == 0u64
+}

@@ -1,0 +1,98 @@
+namespace app_win_process_sdk.main
+
+@derive(std.Json)
+pub struct WorkspaceReport {
+    root: str,
+    blood_files: u64,
+    python_files: u64,
+    excluded_build_files: u64,
+    host_os_line: str,
+}
+
+pub fn classify_workspace_paths(paths: [str]) -> (u64, u64, u64) {
+    let ignore_rules: Vec<walk.Glob> = [
+        walk.Glob.parse("*.exe"),
+        walk.Glob.parse("*.dll"),
+        walk.Glob.parse("target/"),
+    ]
+    let blood_count: u64 = 0u64
+    let py_count: u64 = 0u64
+    let ignored_count: u64 = 0u64
+    for p in paths {
+        if walk.excluded(ignore_rules, p, walk.EntryKind.File) {
+            ignored_count = ignored_count + 1u64
+        } else if p.ends_with(".blood") {
+            blood_count = blood_count + 1u64
+        } else if p.ends_with(".py") {
+            py_count = py_count + 1u64
+        }
+    }
+    (blood_count, py_count, ignored_count)
+}
+
+pub fn scan_directory_tree(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let entries = std.sys.Fs.list(dir)?
+    let out: Vec<str> = Vec.new()
+    for e in entries {
+        out.push(e.name.clone())
+    }
+    out
+}
+
+pub fn run_program(prog: str, args: [str]) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let cmd = std.sys.command(prog)
+    for a in args {
+        std.sys.arg(mut cmd, a)
+    }
+    let out = std.sys.Process.run(cmd)?
+    out.stdout.trim()
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            std.sys.Stdio.write_out("=== app_win_process_sdk: Windows Process + Walk + JSON SDK ===\n")?
+
+            let files = scan_directory_tree(".")?
+            let (b_cnt, py_cnt, ign_cnt) = classify_workspace_paths(files)
+
+            let ver_line = try {
+                run_program("cmd.exe", ["/c", "ver"])?
+            } catch {
+                _ => "unavailable"
+            }
+
+            let py_ver = try {
+                run_program("python", ["--version"])?
+            } catch {
+                _ => "python not on PATH"
+            }
+
+            let report = WorkspaceReport {
+                root: ".",
+                blood_files: b_cnt,
+                python_files: py_cnt,
+                excluded_build_files: ign_cnt,
+                host_os_line: ver_line.clone(),
+            }
+            let json_out = std.json.encode(report)
+            std.sys.Stdio.write_out("  Windows cmd ver: $ver_line\n")?
+            std.sys.Stdio.write_out("  External Python probe: $py_ver\n")?
+            std.sys.Stdio.write_out("  JSON Report: $json_out\n")?
+            0
+        } catch {
+            std.sys.IoError { path, kind } => {
+                std.sys.Stdio.eprintln("io error ($path): $kind")
+                1
+            }
+        }
+    }
+}
+
+test "walk glob rules classify source files vs Windows binaries" {
+    let sample: Vec<str> = ["src/main.blood", "blender_bridge.py", "blood_blender_sdk.dll", "app.exe"]
+    let (b, py, ign) = classify_workspace_paths(sample)
+    assert b == 1u64
+    assert py == 1u64
+    assert ign == 2u64
+}

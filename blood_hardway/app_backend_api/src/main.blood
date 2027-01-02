@@ -1,0 +1,142 @@
+namespace app_backend_api.main
+
+@derive(std.Json)
+pub struct HealthPayload {
+    service: str,
+    version: str,
+    ok: bool,
+}
+
+@derive(std.Json)
+pub struct AssetItem {
+    id: u64,
+    name: str,
+    polys: u64,
+}
+
+@derive(std.Json)
+pub struct CreateAssetReq {
+    name: str,
+    polys: u64,
+}
+
+layer BackendApi: http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(http.Method.Get, "/health", 0u32)?
+        b.add(http.Method.Get, "/api/assets", 1u32)?
+        b.add(http.Method.Get, "/api/assets/{id}", 2u32)?
+        b.add(http.Method.Post, "/api/assets", 3u32)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(res) {
+            return res
+        }
+        match req.route_id() {
+            0u32 => http.Response.json(200u16, HealthPayload {
+                service: "app_backend_api",
+                version: "0.1.0",
+                ok: true,
+            }),
+            1u32 => {
+                let items: Vec<AssetItem> = [
+                    AssetItem { id: 1u64, name: "mech_torso", polys: 24500u64 },
+                    AssetItem { id: 2u64, name: "cargo_bay", polys: 8400u64 },
+                ]
+                http.Response.json(200u16, items)
+            },
+            2u32 => {
+                let id_str = req.param(0u64) ?? "0"
+                let id_num = std.num.parse_u64(id_str) ?? 0u64
+                if id_num == 0u64 {
+                    return http.Response.error_json(400u16, "bad_id", "asset id must be a positive integer")
+                }
+                http.Response.json(200u16, AssetItem {
+                    id: id_num,
+                    name: "asset_$id_num",
+                    polys: id_num * 1000u64,
+                })
+            },
+            3u32 => {
+                let payload = try { req.json<CreateAssetReq>()? } catch {
+                    _ => return http.Response.error_json(400u16, "invalid_json", "expected {name, polys}")
+                }
+                http.Response.json(201u16, AssetItem {
+                    id: 3u64,
+                    name: payload.name,
+                    polys: payload.polys,
+                })
+            },
+            _ => http.Response.status_json(404u16),
+        }
+    }
+}
+
+pub fn body_text(res: http.Response) -> str {
+    match res.body {
+        http.Body.Text(s) => s.clone(),
+        http.Body.Bytes(b) => std.text.from_utf8(b) ?? "",
+        http.Body.Empty | http.Body.SizedEmpty(_) => "",
+    }
+}
+
+pub fn run_self_demo() needs { http.App, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Stdio.write_out("=== app_backend_api: REST JSON Server (Loopback Self-Demo) ===\n")?
+    let r1 = http.call(http.Method.Get, "/health")
+    let r2 = http.call(http.Method.Get, "/api/assets")
+    let r3 = http.call(http.Method.Get, "/api/assets/7")
+    let r4 = http.call(http.Method.Post, "/api/assets", "Content-Type: application/json\r\n", "{\"name\":\"drone\",\"polys\":5200}")
+
+    std.sys.Stdio.write_out("  GET  /health         -> ${r1.status}: ${body_text(r1)}\n")?
+    std.sys.Stdio.write_out("  GET  /api/assets     -> ${r2.status}: ${body_text(r2)}\n")?
+    std.sys.Stdio.write_out("  GET  /api/assets/7   -> ${r3.status}: ${body_text(r3)}\n")?
+    std.sys.Stdio.write_out("  POST /api/assets     -> ${r4.status}: ${body_text(r4)}\n")?
+    std.sys.Stdio.write_out("  Tip: run with --serve to bind a live TCP server on http://127.0.0.1:8081\n")?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, BackendApi } {
+        let args = std.os.args()
+        if args.len() > 0 && args[0] == "--serve" {
+            std.sys.Stdio.write_out("Listening on http://127.0.0.1:8081 (Ctrl+C to stop)\n") catch { _ => {} }
+            try {
+                http.serve(8081u16)?
+                return 0
+            } catch {
+                std.sys.IoError { path, kind } => {
+                    std.sys.Stdio.eprintln("server io error ($path): $kind")
+                    return 1
+                }
+                _ => {
+                    std.sys.Stdio.eprintln("route conflict")
+                    return 1
+                }
+            }
+        }
+        try {
+            run_self_demo()?
+            0
+        } catch {
+            std.sys.IoError { path, kind } => {
+                std.sys.Stdio.eprintln("io error ($path): $kind")
+                1
+            }
+            std.Malformed { at } => {
+                std.sys.Stdio.eprintln("utf8 error at $at")
+                1
+            }
+        }
+    }
+}
+
+test "backend api handles GET and POST without sockets" {
+    provide { BackendApi } {
+        let h = http.call(http.Method.Get, "/health")
+        assert h.status == 200u16
+        assert body_text(h).contains("app_backend_api")
+
+        let p = http.call(http.Method.Post, "/api/assets", "Content-Type: application/json\r\n", "{\"name\":\"rover\",\"polys\":9900}")
+        assert p.status == 201u16
+        assert body_text(p).contains("rover")
+    }
+}

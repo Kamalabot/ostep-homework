@@ -1,0 +1,78 @@
+namespace app_telemetry_integration.main
+
+pub fn emit_pipeline_telemetry() -> (u64, str, str) needs { std.Log, std.sys.Fs } fails { metrics.Error, csv.Error, mermaid.Error, std.sys.IoError } {
+    std.Log.info("pipeline.start")
+
+    let reg = metrics.Registry.new()
+    defer metrics.Registry.close(move reg)
+    let reqs = reg.counter("blood_jobs_total", "Total processed integration jobs")?
+    reqs.add(5u64)
+    let count_val = reqs.get()
+    metrics.Counter.close(move reqs)
+
+    let res = otel.Resource.standard()
+    let attr = otel.Attribute.str("service.name", "app_telemetry_integration")
+    let _ = (res, attr)
+
+    let csv_data = b"stage,latency_ms,status\ningest,12,ok\ntransform,34,ok\nexport,8,ok\n"
+    let rows = csv.count_rows(csv_data, csv.Options.rfc4180())?
+
+    let diagram_src = "flowchart LR\n  Config[.env Config] --> Worker[Blood Pipeline]\n  Worker --> Metrics[Prometheus Counter]\n  Worker --> Logs[JSONL Logs]\n  Worker --> OTel[OTel Resource]\n"
+    let ascii_diagram = mermaid.render_text(diagram_src)?
+    let svg = mermaid.render_svg(diagram_src, mermaid.Style.light())?
+    std.sys.write_text("architecture.svg", svg)?
+
+    std.Log.info("pipeline.done")
+    (count_val + rows, ascii_diagram, "architecture.svg")
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let ring = log.Ring.Buffer.new(32u64)
+        defer log.Ring.Buffer.close(move ring)
+        provide { std.Log.Null, log.Stderr(log.Stderr.Config { format: .Json, min_level: .Info }), log.Ring(ring) } {
+            try {
+                let _cfg = config.parse_dotenv_config("SERVICE_ENV=dev\nTRACE_RATE=100\n", ".env")?
+                let (score, ascii, svg_path) = emit_pipeline_telemetry()?
+                let logged = ring.len()
+                std.sys.Stdio.write_out("=== app_telemetry_integration: Config + Log + Metrics + OTel + CSV + Mermaid ===\n")?
+                std.sys.Stdio.write_out("  Counter + CSV rows = $score | Ring log records = $logged\n")?
+                std.sys.Stdio.write_out("  Wrote SVG diagram -> $svg_path\n")?
+                std.sys.Stdio.write_out("  Terminal Mermaid preview:\n$ascii\n")?
+                0
+            } catch {
+                config.Error { issues } => {
+                    std.sys.Stdio.eprintln("config error: ${issues.len()}")
+                    1
+                }
+                mermaid.Error.Empty | mermaid.Error.UnsupportedDiagram { .. } | mermaid.Error.Syntax { .. } | mermaid.Error.LimitExceeded { .. } => {
+                    std.sys.Stdio.eprintln("mermaid error")
+                    1
+                }
+                std.sys.IoError { path, kind } => {
+                    std.sys.Stdio.eprintln("io error ($path): $kind")
+                    1
+                }
+                _ => {
+                    std.sys.Stdio.eprintln("pipeline csv/metrics error")
+                    1
+                }
+            }
+        }
+    }
+}
+
+test "telemetry pipeline renders mermaid and counts csv over MemFs" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        let ring = log.Ring.Buffer.new(16u64)
+        defer log.Ring.Buffer.close(move ring)
+        provide { std.Log.Null, log.Ring(ring) } {
+            let (score, ascii, svg_path) = emit_pipeline_telemetry()?
+            assert score == 9u64
+            assert ascii.contains("Blood Pipeline")
+            assert svg_path == "architecture.svg"
+            assert std.sys.Fs.exists("architecture.svg")?
+            assert ring.len() == 2u64
+        }
+    }
+}

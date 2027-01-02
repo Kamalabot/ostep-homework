@@ -1,0 +1,6 @@
+Package {
+    name: "app_db_sqlite"
+    entry: "app_db_sqlite.main"
+    caps: [.Clock, .Fs, .Random, .Stdio]
+    deps: [Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio] }]
+}

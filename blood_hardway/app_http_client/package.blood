@@ -1,0 +1,9 @@
+Package {
+    name: "app_http_client"
+    entry: "app_http_client.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    deps: [Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }, Dep { name: "tls", source: .Blood, caps: [.Fs] }, Dep { name: "schedule", source: .Blood, caps: [.Clock] }]
+    grants: [
+        Grant { via: ["http", "tls.io"], source: .Blood, caps: [.Fs, .Net] }
+    ]
+}
